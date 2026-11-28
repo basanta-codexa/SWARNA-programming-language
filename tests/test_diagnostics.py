@@ -1,7 +1,9 @@
 import unittest
 
 from compiler.diagnostics import (
+    DiagnosticCode,
     DiagnosticError,
+    DiagnosticSeverity,
     SourceSpan,
     SwarnaNameError,
     SwarnaRuntimeError,
@@ -217,6 +219,67 @@ class TestRenderDiagnostic(unittest.TestCase):
     def test_error_string_includes_source_name(self):
         error = DiagnosticError("boom", SourceSpan(3, 2), source_name="scores.csv")
         self.assertEqual(str(error), "boom at scores.csv:3:2")
+
+
+class TestStructuredDiagnostics(unittest.TestCase):
+    def test_codes_are_stable_strings(self):
+        self.assertEqual(
+            {code.name: code.value for code in DiagnosticCode},
+            {
+                "UNCLASSIFIED": "E0001",
+                "UNDEFINED_NAME": "E0201",
+                "TYPE_MISMATCH": "E0202",
+                "SYNTAX": "E0301",
+                "SEMANTIC": "E0302",
+                "RUNTIME": "E0401",
+                "ZERO_DIVISION": "E0402",
+            },
+        )
+
+    def test_undefined_name_category_uses_blueprint_code(self):
+        error = DiagnosticError("Undefined name 'total'", category="undefined-name")
+        self.assertEqual(error.code, DiagnosticCode.UNDEFINED_NAME)
+        self.assertEqual(error.code.value, "E0201")
+
+    def test_type_mismatch_category_has_its_own_code(self):
+        error = DiagnosticError("bad type", category="type-mismatch")
+        self.assertEqual(error.code, DiagnosticCode.TYPE_MISMATCH)
+
+    def test_uncategorized_diagnostic_uses_class_code(self):
+        self.assertEqual(SwarnaNameError("missing").code, DiagnosticCode.UNDEFINED_NAME)
+        self.assertEqual(SwarnaTypeError("bad").code, DiagnosticCode.TYPE_MISMATCH)
+        self.assertEqual(
+            SwarnaZeroDivisionError("zero").code, DiagnosticCode.ZERO_DIVISION
+        )
+        self.assertEqual(SwarnaRuntimeError("boom").code, DiagnosticCode.RUNTIME)
+
+    def test_lexer_error_has_syntax_code(self):
+        with self.assertRaises(SwarnaSyntaxError) as raised:
+            Lexer("let x @ 1").tokenize()
+        self.assertEqual(raised.exception.code, DiagnosticCode.SYNTAX)
+
+    def test_explicit_code_overrides_derived_code(self):
+        error = DiagnosticError(
+            "boom", category="undefined-name", code=DiagnosticCode.SEMANTIC
+        )
+        self.assertEqual(error.code, DiagnosticCode.SEMANTIC)
+
+    def test_severity_defaults_to_error_and_can_be_overridden(self):
+        self.assertEqual(DiagnosticError("boom").severity, DiagnosticSeverity.ERROR)
+        warning = DiagnosticError("careful", severity=DiagnosticSeverity.WARNING)
+        self.assertEqual(warning.severity, DiagnosticSeverity.WARNING)
+
+    def test_structured_fields_do_not_change_rendering(self):
+        error = DiagnosticError(
+            "Undefined name 'total'",
+            SourceSpan(1, 7, 5),
+            "Declare it first.",
+            category="undefined-name",
+        )
+        rendered = render_diagnostic("print(total)", error)
+        self.assertNotIn("E0201", rendered)
+        self.assertEqual(rendered.splitlines()[0], "error: Undefined name 'total'")
+        self.assertEqual(str(error), "Undefined name 'total' at line 1, column 7")
 
 
 if __name__ == "__main__":

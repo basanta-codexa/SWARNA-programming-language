@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 
 
 # Python 3.11+ limits int/str conversions to 4300 digits by default. SWARNA
@@ -50,12 +51,26 @@ class DiagnosticError(Exception):
         category: str | None = None,
         source: str | None = None,
         source_name: str | None = None,
+        code: DiagnosticCode | None = None,
+        severity: DiagnosticSeverity | None = None,
     ):
         self.message = message
         self.span = span
         self.hint = hint
         self.explanation = explanation
         self.category = category
+        # Codes and severity are structured data. Rendering deliberately stays
+        # unchanged so this addition is not a CLI compatibility break.
+        self.code = (
+            DiagnosticCode(code)
+            if code is not None
+            else DiagnosticCode.for_diagnostic(category, type(self))
+        )
+        self.severity = (
+            DiagnosticSeverity(severity)
+            if severity is not None
+            else DiagnosticSeverity.ERROR
+        )
         # Some diagnostics point into a file other than the program, such as a
         # malformed CSV cell. Carry that file's text and name so the renderer
         # can show the right snippet and location.
@@ -103,6 +118,50 @@ class SwarnaTypeError(SwarnaRuntimeError, TypeError):
 
 class SwarnaZeroDivisionError(SwarnaRuntimeError, ZeroDivisionError):
     """A division-by-zero diagnostic that remains catchable as a built-in ZeroDivisionError."""
+
+
+class DiagnosticCode(str, Enum):
+    """Stable machine-readable codes for SWARNA diagnostics."""
+
+    UNCLASSIFIED = "E0001"
+    UNDEFINED_NAME = "E0201"
+    TYPE_MISMATCH = "E0202"
+    SYNTAX = "E0301"
+    SEMANTIC = "E0302"
+    RUNTIME = "E0401"
+    ZERO_DIVISION = "E0402"
+
+    @classmethod
+    def for_diagnostic(
+        cls, category: str | None, error_type: type[DiagnosticError]
+    ) -> "DiagnosticCode":
+        """Derive a code from the raise-site category or the diagnostic class."""
+
+        if category == "undefined-name":
+            return cls.UNDEFINED_NAME
+        if category == "type-mismatch":
+            return cls.TYPE_MISMATCH
+        if issubclass(error_type, SwarnaNameError):
+            return cls.UNDEFINED_NAME
+        if issubclass(error_type, SwarnaTypeError):
+            return cls.TYPE_MISMATCH
+        if issubclass(error_type, SwarnaZeroDivisionError):
+            return cls.ZERO_DIVISION
+        if issubclass(error_type, SwarnaSyntaxError):
+            return cls.SYNTAX
+        if issubclass(error_type, SwarnaSemanticError):
+            return cls.SEMANTIC
+        if issubclass(error_type, SwarnaRuntimeError):
+            return cls.RUNTIME
+        return cls.UNCLASSIFIED
+
+
+class DiagnosticSeverity(str, Enum):
+    """How serious a diagnostic is. Every current SWARNA diagnostic is an error."""
+
+    ERROR = "error"
+    WARNING = "warning"
+    NOTE = "note"
 
 
 def render_diagnostic(source: str, error: DiagnosticError, explain: bool = False) -> str:
