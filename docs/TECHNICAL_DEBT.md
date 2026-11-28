@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `9f42b0b`.
+**Status:** verified snapshot at commit `5eff6db`.
 
 **Method:** source inspection, test runs, CI records, and command-line checks.
 
@@ -27,7 +27,7 @@ future 1.0 features are marked deferred rather than treated as defects.
 | D01 | High | Packaging | Generic top-level packages `compiler` and `runtime` are collision-prone | `pyproject.toml:22` includes `compiler*` and `runtime*` | Decide namespace policy; if migration is approved, add ADR before moving files |
 | D02 | High | Architecture | Package-level dependency inversion between compiler and runtime | `compiler/semantic/checker.py:43` imports `runtime.values`; `runtime/interpreter.py:7-12` and `runtime/vm.py:10-15` import `compiler.*` | Write an ADR defining allowed dependency direction |
 | D03 | High | Diagnostics | Diagnostics have categories but no stable codes, severity, or structured secondary labels | `compiler/diagnostics.py` has `category`, no `code=`/`E0NNN`/severity fields | Add structured diagnostic codes without changing rendered CLI output |
-| D04 | High | Testing | PARTIAL — coverage baseline measured, but no gate or declared dev dependency | 93% statement coverage at `bbe7229` (docs/TEST_BASELINE.md §4.5); no CI coverage step | Declare coverage as a dev dependency and add a `--fail-under` gate after triaging low-coverage areas |
+| D04 | High | Testing | RESOLVED — coverage measured and gated in CI | `5eff6db`; `coverage>=7` declared as a dev dependency and every CI job runs `--fail-under=90` against a 93% baseline | None; raise the floor only after low-coverage areas are triaged |
 | D05 | High | Release | RESOLVED — 0.2.0 section cut with migration notes | `039c086`; `CHANGELOG.md` has `[Unreleased]` then `[0.2.0] - 2026-11-27` with Added/Changed/Fixed/Migration Notes | None; keep `[Unreleased]` empty between releases |
 | D06 | Medium | VM | No bytecode verifier or serialized bytecode format | no verifier module; VM consumes in-memory `CompiledProgram`; 60 opcodes exist | Document actual opcode stack effects before designing verification |
 | D07 | Medium | Architecture | No typed HIR; compiler consumes AST directly | no `hir/` directory; `Compiler.compile()` walks AST in `compiler/codegen/compiler.py` | Write HIR ADR; prototype only for existing supported constructs |
@@ -70,19 +70,20 @@ while preserving current CLI output.
 
 ### D04: coverage measurement
 
-Baseline measured at `bbe7229`: 4,111 statements, 299 missed, 93% statement
-coverage across `compiler/`, `runtime/`, and `swarna/` (docs/TEST_BASELINE.md
-§4.5). This clears the blueprint's 85% core target. The remaining debt is
-process: coverage is installed locally only, is not a declared dev dependency,
-and has no CI gate. Low-coverage areas are the CLI REPL branches (77%),
-`runtime/values.py` (89%), and the VM (89%).
+Measured at `5eff6db`: 4,111 statements, 299 missed, 93% statement coverage
+across `compiler/`, `runtime/`, and `swarna/` (docs/TEST_BASELINE.md §4.5). This
+clears the blueprint's 85% core target. `coverage>=7` is a declared dev
+dependency and all 15 CI jobs enforce `--fail-under=90`. Low-coverage areas are
+the CLI REPL branches (77%), `runtime/values.py` (89%), and the VM (89%); the
+floor should only be raised after those are triaged.
 
 ### D05: release shape
 
 RESOLVED at `039c086`. The changelog now has an empty `[Unreleased]` section
 followed by a dated `0.2.0` section with Added, Changed, Fixed, Documentation,
-and Migration Notes. The installed version is still `0.1.0`; bumping it and
-tagging a release are separate steps, not part of this debt item.
+and Migration Notes. `swarna.__version__` is now `0.2.0`, so the installed
+version matches the release section; tagging the release remains a separate
+step.
 
 ## 4. Debt already retired
 
@@ -102,7 +103,7 @@ without new evidence:
 - narrow CI matrix and no wheel smoke test
 - accumulated `[Unreleased]` changelog entries cut into a `0.2.0` section (`039c086`)
 - reserved builtin names documented as a migration note (`039c086`)
-- coverage baseline measured at 93% (`c373805`, refreshed at `bbe7229`; gate still pending, see D04)
+- coverage baseline measured at 93% and enforced at a 90% CI floor (`c373805`, `bbe7229`, `5eff6db`)
 - generic interpreter/VM parity harness (`bbe7229`)
 - CLI grammar settled in ADR 0001 (`82e3271`)
 - language-tour example added and tested in both engines (`9f42b0b`)
@@ -113,11 +114,12 @@ Before calling the project portfolio-ready:
 
 1. Create `docs/TECHNICAL_DEBT.md` — this document (done).
 2. Cut a 0.2.0 changelog section with migration notes for reserved builtins — done at `039c086`.
-3. Add a coverage baseline as a dev-only measurement — done at `c373805`, refreshed at `bbe7229`; gate still pending (D04).
+3. Add a coverage baseline as a dev-only measurement — done at `c373805`, refreshed at `bbe7229`.
 4. Add a generic interpreter/VM parity harness — done at `bbe7229`.
 5. Choose the CLI grammar (flags vs subcommands) in an ADR — done at `82e3271`.
 6. Add a language-tour example and test it in both engines — done at `9f42b0b`.
-7. Turn the coverage baseline into a CI gate after declaring coverage as a dev dependency (D04).
+7. Turn the coverage baseline into a CI gate after declaring coverage as a dev dependency — done at `5eff6db` (D04).
+8. Bump the package version to `0.2.0` to match the changelog section.
 
 Longer-term blueprint work (HIR, verifier, structs, enums, modules, tooling,
 GC) should start only after these smaller items are complete.

@@ -85,13 +85,13 @@ later.
 
 ```bash
 python -m unittest tests.test_cli tests.test_packaging -v
-# Ran 88 tests ... OK
+# Ran 89 tests ... OK
 
 python -m unittest discover -s tests
-# Ran 941 tests ... OK
+# Ran 944 tests ... OK
 
 python -m swarna --version
-# swarna 0.1.0
+# swarna 0.2.0
 
 python -m swarna --run "print(1 + 2)"
 # 3

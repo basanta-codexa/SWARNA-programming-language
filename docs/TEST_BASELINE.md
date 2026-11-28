@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `9f42b0b`.
+**Status:** verified snapshot at commit `5eff6db`.
 
 **Purpose:** record the current test surface, exact commands, pass counts,
 coverage areas, and gaps before adding new layers from the production blueprint.
@@ -11,18 +11,17 @@ coverage areas, and gaps before adding new layers from the production blueprint.
 
 The project uses the Python standard library `unittest` only. There is no
 `pytest`, `tox`, `nox`, Hypothesis, lint, or type-check configuration in the
-repository. Coverage is measured locally with `coverage.py`, installed as a dev
-tool; it is not declared as a project dependency, configured in the repository,
-or run in CI.
+repository. Coverage is declared as a dev dependency and enforced in CI with a
+90% floor; the same commands work locally.
 
 Canonical full-suite commands:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 943 tests ... OK
+# Ran 944 tests ... OK
 
 python -m unittest discover -v
-# Ran 943 tests ... OK
+# Ran 944 tests ... OK
 ```
 
 Both forms work because `tests/` is a package and discovery starts at the
@@ -49,9 +48,9 @@ Local runs were executed on Python:
 
 | Version | Result |
 |---|---|
-| 3.10 | 943 tests, OK |
-| 3.13 | 943 tests, OK |
-| 3.14.1 | 943 tests, OK |
+| 3.10 | 944 tests, OK |
+| 3.13 | 944 tests, OK |
+| 3.14.1 | 944 tests, OK |
 
 Python 3.11 and 3.12 are not installed locally, but CI covers them.
 
@@ -104,7 +103,7 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_list_slices` | 8 | list slicing |
 | `tests.test_map_iteration` | 3 | map mutation during iteration |
 | `tests.test_map_refinement` | 5 | empty-map refinement |
-| `tests.test_packaging` | 5 | pyproject, CLI script, CI matrix/build gates |
+| `tests.test_packaging` | 6 | pyproject, CLI script, CI matrix/build/coverage gates |
 | `tests.test_print_args` | 7 | multi-argument `print` |
 | `tests.test_print_expression` | 7 | `print` as expression |
 | `tests.test_reserved_words` | 6 | keyword-name diagnostics |
@@ -116,7 +115,7 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_values` | 6 | value formatting |
 | `tests.test_vm` | 140 | VM semantics and diagnostics |
 
-**Total: 943 tests.**
+**Total: 944 tests.**
 
 The suite layout is guarded: duplicate test classes that used to appear after
 `unittest.main()` were removed, and `tests.test_suite_layout` prevents them
@@ -166,16 +165,17 @@ environments across both engines over a table of representative programs.
 ### 4.5 Measured statement coverage
 
 Measured locally with `coverage.py` 7.17.5 on Python 3.14.1 at commit
-`9f42b0b`:
+`5eff6db`. CI runs the same measurement with a gate:
 
 ```bash
 python -m pip install coverage
 python -m coverage erase
 python -m coverage run --source=compiler,runtime,swarna -m unittest discover -s tests
 python -m coverage report -m
+python -m coverage report --fail-under=90
 ```
 
-The run executed all 943 tests successfully. Statement coverage by module:
+The run executed all 944 tests successfully. Statement coverage by module:
 
 | Module | Stmts | Miss | Cover |
 |---|---:|---:|---:|
@@ -210,37 +210,34 @@ The run executed all 943 tests successfully. Statement coverage by module:
 This exceeds the blueprint's 85% core coverage target. The lowest-covered
 modules are the CLI entry point (`swarna/__main__.py`, 77%), the VM (89%), and
 `runtime/values.py` (89%); the uncovered lines are mostly interactive REPL
-branches, rare error paths, and VM instruction handlers. This is a baseline,
-not a gate: no `--fail-under` threshold, repository config, or CI step has been
-added.
+branches, rare error paths, and VM instruction handlers. A `--fail-under=90`
+gate now runs in every CI job, and `coverage>=7` is declared as a dev dependency
+so the measurement is reproducible.
 
 ## 5. Known test gaps
 
 These are absent or incomplete and are candidates for later blueprint tasks:
 
-1. **Coverage gate** — baseline measured locally at 93% statement coverage
-   (§4.5), but there is no repository config, declared dev dependency, or CI
-   gate. The blueprint's 85% core coverage target is already met by the
-   baseline.
-2. **Golden fixtures** — no `tests/golden/` tree with source/expected pairs.
-3. **Property-based tests** — no Hypothesis or equivalent.
-4. **Fuzz tests** — no random token streams, deep nesting, malformed bytecode,
+1. **Golden fixtures** — no `tests/golden/` tree with source/expected pairs.
+2. **Property-based tests** — no Hypothesis or equivalent.
+3. **Fuzz tests** — no random token streams, deep nesting, malformed bytecode,
    or resource-limit harness.
-5. **Benchmarks** — no reproducible performance suite.
-6. **Lint/type checks** — no configured formatter, linter, or static type
+4. **Benchmarks** — no reproducible performance suite.
+5. **Lint/type checks** — no configured formatter, linter, or static type
    checker in CI.
-7. **Structured diagnostics assertions** — many tests assert rendered strings;
+6. **Structured diagnostics assertions** — many tests assert rendered strings;
    there are no stable diagnostic codes yet.
-8. **Bytecode verifier tests** — no verifier exists.
-9. **Docs example checking** — two example programs are tested; README code
+7. **Bytecode verifier tests** — no verifier exists.
+8. **Docs example checking** — two example programs are tested; README code
    snippets are not automatically executed.
-10. **Module/package tests** — modules and package manager are not implemented.
+9. **Module/package tests** — modules and package manager are not implemented.
 
 ## 6. Current release gates
 
 What CI currently enforces:
 
 - full `unittest` suite passes on 15 OS/version combinations
+- statement coverage stays at or above 90%
 - distribution builds
 - wheel installs cleanly
 - `swarna --version` works from the installed wheel
@@ -249,7 +246,6 @@ What CI currently enforces:
 What it does **not** yet enforce from blueprint §10.7:
 
 - lint and static checks
-- coverage target (baseline measured locally at 93%; not yet a CI gate)
 - fuzz smoke tests
 - golden fixture suite
 - example/docs snippet checks
@@ -259,10 +255,10 @@ What it does **not** yet enforce from blueprint §10.7:
 ## 7. Baseline conclusion
 
 The current suite is a strong regression baseline for the implemented language:
-943 tests, all passing locally and across the declared CI matrix. The highest
+944 tests, all passing locally and across the declared CI matrix. The highest
 value next testing work is not more feature tests, but **test infrastructure**:
-a generic engine-parity harness, structured diagnostic assertions, and golden
-fixtures. Coverage is now measured at 93% but is not yet a CI gate.
+structured diagnostic assertions, golden fixtures, property-based tests, and
+lint/type checks. The parity harness and the 90% coverage gate are in place.
 
 This baseline should be updated whenever supported Python versions, CI steps,
 or the canonical test command change.
