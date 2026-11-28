@@ -43,6 +43,16 @@ class TestPackaging(unittest.TestCase):
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("swarna = \"swarna.__main__:main\"", text)
 
+    def test_coverage_is_a_dev_dependency_and_ci_gate(self):
+        pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn("[dependency-groups]", pyproject)
+        self.assertIn('dev = ["coverage>=7"]', pyproject)
+
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("python -m pip install coverage", ci)
+        self.assertIn("--source=compiler,runtime,swarna", ci)
+        self.assertIn("--fail-under=90", ci)
+
 
 if __name__ == "__main__":
     unittest.main()

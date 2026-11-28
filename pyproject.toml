@@ -20,3 +20,6 @@ version = {attr = "swarna.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["swarna*", "compiler*", "runtime*"]
+
+[dependency-groups]
+dev = ["coverage>=7"]
