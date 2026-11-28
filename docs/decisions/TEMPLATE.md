@@ -21,6 +21,11 @@ can be referenced later.
 
 What becomes easier, what becomes harder, and what must be revisited.
 
+## Compatibility impact
+
+Whether public APIs, CLI behavior, or existing programs change. Say "none"
+explicitly when nothing changes.
+
 ## Alternatives considered
 
 Other options and the concrete reason each was rejected.
