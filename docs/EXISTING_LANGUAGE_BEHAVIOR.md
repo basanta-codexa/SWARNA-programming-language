@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27  
 **Status:** descriptive baseline, not a proposed design.  
-**Source of truth:** current source, tests, and CLI behavior at commit `1771fb9`.
+**Source of truth:** current source, tests, and CLI behavior at commit `5b91f7b`.
 
 This document records what SWARNA does today. It is the compatibility baseline
 for Task 1 of `SWARNA_1.0_Production_Engineering_Blueprint.md`. Future changes
@@ -17,10 +17,10 @@ python --version
 # Python 3.14.1
 
 python -m unittest discover -s tests
-# Ran 940 tests ... OK
+# Ran 961 tests ... OK
 
 python -m swarna --version
-# swarna 0.1.0
+# swarna 0.2.0
 
 python -m swarna --run "print(1 + 2)"
 # 3
@@ -321,13 +321,19 @@ raises a catchable runtime diagnostic.
 Diagnostic errors include:
 
 - message
-- optional source span
-- optional hint
+- optional primary source span
+- optional hint and plain-language explanation
 - category such as `undefined-name` or `type-mismatch`
 - optional external source name/text for CSV errors
+- a stable machine-readable `code`
+- a `severity` field (`error` by default)
+- zero or more secondary `labels`, each with its own span and message
 
-Stable error codes, severity fields, and secondary labels are not implemented
-yet.
+Codes are stable strings: `E0001` unclassified, `E0201` undefined name,
+`E0202` type mismatch, `E0301` syntax, `E0302` semantic, `E0401` runtime, and
+`E0402` division by zero. They are derived from the raise-site category first,
+then from the error class. Codes, severity, and labels are structured data only:
+the CLI still renders errors without showing codes or labels.
 
 ## 12. CLI behavior
 
@@ -364,7 +370,8 @@ without an ADR:
   catch-scope isolation; `if` and loop body declarations leak.
 - Built-in names and keywords are reserved.
 - `print` is both a statement and a `Unit`-returning expression.
-- Errors have spans/hints but no stable codes yet.
+- Errors carry stable codes, severity, hints, and optional labels, but the CLI
+  renders only the message, primary span, and hint.
 - The interpreter is the default CLI engine; `--vm` is explicit.
 
 ## 14. Known limitations

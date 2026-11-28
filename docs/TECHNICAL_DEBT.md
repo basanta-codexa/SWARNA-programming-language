@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `5eff6db`.
+**Status:** verified snapshot at commit `5b91f7b`.
 
 **Method:** source inspection, test runs, CI records, and command-line checks.
 
@@ -26,7 +26,7 @@ future 1.0 features are marked deferred rather than treated as defects.
 |---|---|---|---|---|---|
 | D01 | High | Packaging | Generic top-level packages `compiler` and `runtime` are collision-prone | `pyproject.toml:22` includes `compiler*` and `runtime*` | Decide namespace policy; if migration is approved, add ADR before moving files |
 | D02 | High | Architecture | Package-level dependency inversion between compiler and runtime | `compiler/semantic/checker.py:43` imports `runtime.values`; `runtime/interpreter.py:7-12` and `runtime/vm.py:10-15` import `compiler.*` | Write an ADR defining allowed dependency direction |
-| D03 | High | Diagnostics | Diagnostics have categories but no stable codes, severity, or structured secondary labels | `compiler/diagnostics.py` has `category`, no `code=`/`E0NNN`/severity fields | Add structured diagnostic codes without changing rendered CLI output |
+| D03 | High | Diagnostics | RESOLVED — stable codes, severity, and secondary labels added | `7847591`, `1fdeaf3`, `5b91f7b`; `DiagnosticCode`, `DiagnosticSeverity`, `DiagnosticLabel` in `compiler/diagnostics.py`; 961 tests pass and CLI output unchanged | None; optionally surface codes in a future CLI flag |
 | D04 | High | Testing | RESOLVED — coverage measured and gated in CI | `5eff6db`; `coverage>=7` declared as a dev dependency and every CI job runs `--fail-under=90` against a 93% baseline | None; raise the floor only after low-coverage areas are triaged |
 | D05 | High | Release | RESOLVED — 0.2.0 section cut with migration notes | `039c086`; `CHANGELOG.md` has `[Unreleased]` then `[0.2.0] - 2026-11-27` with Added/Changed/Fixed/Migration Notes | None; keep `[Unreleased]` empty between releases |
 | D06 | Medium | VM | No bytecode verifier or serialized bytecode format | no verifier module; VM consumes in-memory `CompiledProgram`; 60 opcodes exist | Document actual opcode stack effects before designing verification |
@@ -60,13 +60,13 @@ to record allowed dependency direction in an ADR before moving files.
 
 ### D03: diagnostic structure
 
-`DiagnosticError` carries `message`, `span`, `hint`, `category`, `explanation`,
-and optional external source text. It does not carry stable machine-readable
-codes, severity, or secondary labels. The blueprint §5.4 target is therefore
-not met.
-
-Rendering already works well; the smallest step is to add codes internally
-while preserving current CLI output.
+RESOLVED. `DiagnosticError` now carries `code`, `severity`, and `labels` in
+addition to `message`, `span`, `hint`, `category`, `explanation`, and optional
+external source text. Codes are stable strings (`E0001`–`E0402`) derived from
+category or error class, and `DiagnosticLabel` holds a secondary span plus
+message. Tests assert codes on real parser, checker, interpreter, and VM
+errors, while rendered CLI output stays unchanged. This satisfies blueprint
+§5.4 at the data-model level.
 
 ### D04: coverage measurement
 
@@ -107,6 +107,7 @@ without new evidence:
 - generic interpreter/VM parity harness (`bbe7229`)
 - CLI grammar settled in ADR 0001 (`82e3271`)
 - language-tour example added and tested in both engines (`9f42b0b`)
+- structured diagnostic codes, severity, and labels with unchanged CLI output (`7847591`, `1fdeaf3`, `5b91f7b`)
 
 ## 5. Prioritized next steps
 
@@ -119,7 +120,8 @@ Before calling the project portfolio-ready:
 5. Choose the CLI grammar (flags vs subcommands) in an ADR — done at `82e3271`.
 6. Add a language-tour example and test it in both engines — done at `9f42b0b`.
 7. Turn the coverage baseline into a CI gate after declaring coverage as a dev dependency — done at `5eff6db` (D04).
-8. Bump the package version to `0.2.0` to match the changelog section.
+8. Bump the package version to `0.2.0` to match the changelog section — done after `5eff6db`.
+9. Add structured diagnostic codes, severity, and labels — done at `5b91f7b` (Task 3).
 
 Longer-term blueprint work (HIR, verifier, structs, enums, modules, tooling,
 GC) should start only after these smaller items are complete.

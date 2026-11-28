@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `5eff6db`.
+**Status:** verified snapshot at commit `5b91f7b`.
 
 **Purpose:** record the current test surface, exact commands, pass counts,
 coverage areas, and gaps before adding new layers from the production blueprint.
@@ -18,10 +18,10 @@ Canonical full-suite commands:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 944 tests ... OK
+# Ran 961 tests ... OK
 
 python -m unittest discover -v
-# Ran 944 tests ... OK
+# Ran 961 tests ... OK
 ```
 
 Both forms work because `tests/` is a package and discovery starts at the
@@ -48,9 +48,9 @@ Local runs were executed on Python:
 
 | Version | Result |
 |---|---|
-| 3.10 | 944 tests, OK |
-| 3.13 | 944 tests, OK |
-| 3.14.1 | 944 tests, OK |
+| 3.10 | 961 tests, OK |
+| 3.13 | 961 tests, OK |
+| 3.14.1 | 961 tests, OK |
 
 Python 3.11 and 3.12 are not installed locally, but CI covers them.
 
@@ -86,7 +86,7 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_codegen` | 46 | bytecode emission |
 | `tests.test_csv` | 23 | CSV parsing and typed cells |
 | `tests.test_definite_assignment` | 7 | definite-assignment analysis |
-| `tests.test_diagnostics` | 30 | spans, hints, rendering, error types |
+| `tests.test_diagnostics` | 47 | spans, hints, rendering, codes, severity, labels, error types |
 | `tests.test_docs` | 2 | docs contradiction guards |
 | `tests.test_duplicate_declarations` | 5 | duplicate bindings/map keys |
 | `tests.test_engine_parity` | 7 | interpreter/VM exception parity |
@@ -115,7 +115,7 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_values` | 6 | value formatting |
 | `tests.test_vm` | 140 | VM semantics and diagnostics |
 
-**Total: 944 tests.**
+**Total: 961 tests.**
 
 The suite layout is guarded: duplicate test classes that used to appear after
 `unittest.main()` were removed, and `tests.test_suite_layout` prevents them
@@ -128,7 +128,7 @@ from returning.
 - lexer tokens, spans, escapes, identifiers, comments
 - parser precedence, AST construction, syntax diagnostics
 - reserved words, chained comparisons, print-specific syntax
-- diagnostics rendering, spans, hints, categories
+- diagnostics rendering, spans, hints, categories, codes, severity, labels
 
 ### 4.2 Semantic analysis
 
@@ -175,7 +175,7 @@ python -m coverage report -m
 python -m coverage report --fail-under=90
 ```
 
-The run executed all 944 tests successfully. Statement coverage by module:
+The run executed all 961 tests successfully. Statement coverage by module:
 
 | Module | Stmts | Miss | Cover |
 |---|---:|---:|---:|
@@ -188,7 +188,7 @@ The run executed all 944 tests successfully. Statement coverage by module:
 | `compiler/codegen/__init__.py` | 0 | 0 | 100% |
 | `compiler/codegen/compiler.py` | 448 | 31 | 93% |
 | `compiler/csv_schema.py` | 41 | 1 | 98% |
-| `compiler/diagnostics.py` | 69 | 0 | 100% |
+| `compiler/diagnostics.py` | 108 | 0 | 100% |
 | `compiler/lexer/__init__.py` | 0 | 0 | 100% |
 | `compiler/lexer/lexer.py` | 195 | 7 | 96% |
 | `compiler/lexer/tokens.py` | 62 | 0 | 100% |
@@ -205,7 +205,7 @@ The run executed all 944 tests successfully. Statement coverage by module:
 | `swarna/__init__.py` | 2 | 0 | 100% |
 | `swarna/__main__.py` | 243 | 55 | 77% |
 
-**Total: 4,111 statements, 299 missed, 93% statement coverage.**
+**Total: 4,150 statements, 299 missed, 93% statement coverage.**
 
 This exceeds the blueprint's 85% core coverage target. The lowest-covered
 modules are the CLI entry point (`swarna/__main__.py`, 77%), the VM (89%), and
@@ -225,8 +225,9 @@ These are absent or incomplete and are candidates for later blueprint tasks:
 4. **Benchmarks** — no reproducible performance suite.
 5. **Lint/type checks** — no configured formatter, linter, or static type
    checker in CI.
-6. **Structured diagnostics assertions** — many tests assert rendered strings;
-   there are no stable diagnostic codes yet.
+6. **Structured diagnostics assertions** — codes, severity, and labels are
+   asserted in `tests.test_diagnostics`, but many older tests still assert
+   rendered strings and not every raise site assigns an explicit code.
 7. **Bytecode verifier tests** — no verifier exists.
 8. **Docs example checking** — two example programs are tested; README code
    snippets are not automatically executed.
@@ -255,7 +256,7 @@ What it does **not** yet enforce from blueprint §10.7:
 ## 7. Baseline conclusion
 
 The current suite is a strong regression baseline for the implemented language:
-944 tests, all passing locally and across the declared CI matrix. The highest
+961 tests, all passing locally and across the declared CI matrix. The highest
 value next testing work is not more feature tests, but **test infrastructure**:
 structured diagnostic assertions, golden fixtures, property-based tests, and
 lint/type checks. The parity harness and the 90% coverage gate are in place.
