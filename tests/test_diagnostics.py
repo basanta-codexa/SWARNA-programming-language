@@ -1,5 +1,6 @@
 import unittest
 
+from compiler.codegen.compiler import Compiler
 from compiler.diagnostics import (
     DiagnosticCode,
     DiagnosticError,
@@ -7,6 +8,7 @@ from compiler.diagnostics import (
     SourceSpan,
     SwarnaNameError,
     SwarnaRuntimeError,
+    SwarnaSemanticError,
     SwarnaSyntaxError,
     SwarnaTypeError,
     SwarnaZeroDivisionError,
@@ -14,6 +16,9 @@ from compiler.diagnostics import (
 )
 from compiler.lexer.lexer import Lexer
 from compiler.parser.parser import Parser
+from compiler.semantic.checker import TypeChecker
+from runtime.interpreter import Interpreter
+from runtime.vm import VM
 
 
 class TestSourceSpan(unittest.TestCase):
@@ -280,6 +285,63 @@ class TestStructuredDiagnostics(unittest.TestCase):
         self.assertNotIn("E0201", rendered)
         self.assertEqual(rendered.splitlines()[0], "error: Undefined name 'total'")
         self.assertEqual(str(error), "Undefined name 'total' at line 1, column 7")
+
+
+class TestDiagnosticCodesFromRealErrors(unittest.TestCase):
+    def test_parser_syntax_error_has_syntax_code(self):
+        with self.assertRaises(SwarnaSyntaxError) as raised:
+            Parser(Lexer("let x 42")).parse_program()
+        self.assertEqual(raised.exception.code, DiagnosticCode.SYNTAX)
+
+    def test_checker_undefined_name_has_undefined_name_code(self):
+        with self.assertRaises(SwarnaSemanticError) as raised:
+            TypeChecker().check(Parser(Lexer("print(missing)")).parse_program())
+        self.assertEqual(raised.exception.code, DiagnosticCode.UNDEFINED_NAME)
+        self.assertEqual(raised.exception.severity, DiagnosticSeverity.ERROR)
+
+    def test_checker_type_mismatch_has_type_code(self):
+        with self.assertRaises(SwarnaSemanticError) as raised:
+            TypeChecker().check(Parser(Lexer('let x: Int = "hi"')).parse_program())
+        self.assertEqual(raised.exception.code, DiagnosticCode.TYPE_MISMATCH)
+
+    def test_interpreter_runtime_codes(self):
+        cases = [
+            ("print(missing)", DiagnosticCode.UNDEFINED_NAME),
+            ('print(1 + "a")', DiagnosticCode.TYPE_MISMATCH),
+            ("print(1 / 0)", DiagnosticCode.ZERO_DIVISION),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                with self.assertRaises(DiagnosticError) as raised:
+                    Interpreter().eval(Parser(Lexer(source)).parse_program())
+                self.assertEqual(raised.exception.code, expected)
+
+    def test_vm_runtime_codes(self):
+        cases = [
+            ("print(missing)", DiagnosticCode.UNDEFINED_NAME),
+            ('print(1 + "a")', DiagnosticCode.TYPE_MISMATCH),
+            ("print(1 / 0)", DiagnosticCode.ZERO_DIVISION),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                with self.assertRaises(DiagnosticError) as raised:
+                    VM().run(Compiler().compile(Parser(Lexer(source)).parse_program()))
+                self.assertEqual(raised.exception.code, expected)
+
+    def test_interpreter_and_vm_agree_on_codes(self):
+        for source in ("print(missing)", 'print(1 + "a")', "print(1 / 0)"):
+            with self.subTest(source=source):
+                codes = []
+                for run in (
+                    lambda: Interpreter().eval(Parser(Lexer(source)).parse_program()),
+                    lambda: VM().run(
+                        Compiler().compile(Parser(Lexer(source)).parse_program())
+                    ),
+                ):
+                    with self.assertRaises(DiagnosticError) as raised:
+                        run()
+                    codes.append(raised.exception.code)
+                self.assertEqual(codes[0], codes[1])
 
 
 if __name__ == "__main__":
