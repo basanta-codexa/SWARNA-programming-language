@@ -4,6 +4,7 @@ from compiler.codegen.compiler import Compiler
 from compiler.diagnostics import (
     DiagnosticCode,
     DiagnosticError,
+    DiagnosticLabel,
     DiagnosticSeverity,
     SourceSpan,
     SwarnaNameError,
@@ -273,6 +274,27 @@ class TestStructuredDiagnostics(unittest.TestCase):
         self.assertEqual(DiagnosticError("boom").severity, DiagnosticSeverity.ERROR)
         warning = DiagnosticError("careful", severity=DiagnosticSeverity.WARNING)
         self.assertEqual(warning.severity, DiagnosticSeverity.WARNING)
+
+    def test_labels_default_to_empty_tuple(self):
+        self.assertEqual(DiagnosticError("boom").labels, ())
+
+    def test_labels_keep_span_and_message(self):
+        label = DiagnosticLabel(SourceSpan(2, 4, 3), "declared here")
+        error = DiagnosticError("boom", labels=[label])
+        self.assertEqual(error.labels, (label,))
+        self.assertEqual(error.labels[0].span, SourceSpan(2, 4, 3))
+        self.assertEqual(error.labels[0].message, "declared here")
+
+    def test_labels_do_not_change_rendering(self):
+        error = DiagnosticError(
+            "Undefined name 'total'",
+            SourceSpan(1, 7, 5),
+            "Declare it first.",
+            labels=[DiagnosticLabel(SourceSpan(1, 1, 4), "declared here")],
+        )
+        rendered = render_diagnostic("print(total)", error)
+        self.assertNotIn("declared here", rendered)
+        self.assertEqual(rendered.splitlines()[0], "error: Undefined name 'total'")
 
     def test_structured_fields_do_not_change_rendering(self):
         error = DiagnosticError(

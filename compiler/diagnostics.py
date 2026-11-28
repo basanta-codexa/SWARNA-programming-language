@@ -39,6 +39,14 @@ class SourceSpan:
     length: int = 1
 
 
+@dataclass(frozen=True)
+class DiagnosticLabel:
+    """A secondary source location that adds context to a diagnostic."""
+
+    span: SourceSpan
+    message: str
+
+
 class DiagnosticError(Exception):
     """A user-facing error with an optional source span and suggested fix."""
 
@@ -53,6 +61,7 @@ class DiagnosticError(Exception):
         source_name: str | None = None,
         code: DiagnosticCode | None = None,
         severity: DiagnosticSeverity | None = None,
+        labels: tuple[DiagnosticLabel, ...] | list[DiagnosticLabel] | None = None,
     ):
         self.message = message
         self.span = span
@@ -71,6 +80,7 @@ class DiagnosticError(Exception):
             if severity is not None
             else DiagnosticSeverity.ERROR
         )
+        self.labels = tuple(labels) if labels is not None else ()
         # Some diagnostics point into a file other than the program, such as a
         # malformed CSV cell. Carry that file's text and name so the renderer
         # can show the right snippet and location.
