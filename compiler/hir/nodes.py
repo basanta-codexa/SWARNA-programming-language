@@ -32,7 +32,7 @@ def unit_type() -> TypeAnnotation:
 
 @dataclass(frozen=True)
 class HirLiteral(HirNode):
-    value: int | float | str | bool
+    value: int | float | str | bool | None
 
 
 @dataclass(frozen=True)
