@@ -12,12 +12,17 @@ from compiler.diagnostics import SourceSpan
 from compiler.hir.nodes import (
     HirAssign,
     HirBinary,
+    HirBlock,
+    HirBlockExpression,
     HirBreak,
     HirCall,
     HirContinue,
     HirConvertIntToFloat,
     HirExpression,
     HirExpressionStatement,
+    HirFor,
+    HirFunction,
+    HirIf,
     HirIfExpression,
     HirIndex,
     HirIndexAssign,
@@ -25,15 +30,18 @@ from compiler.hir.nodes import (
     HirList,
     HirLiteral,
     HirMap,
+    HirParameter,
     HirPrint,
     HirReturn,
     HirStatement,
     HirThrow,
+    HirTryCatch,
     HirUnary,
     HirVariable,
+    HirWhile,
     unit_type,
 )
-from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
+from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker, annotation_for_type
 
 
 class SymbolTable:
@@ -165,6 +173,14 @@ def lower_expression(
             expr.is_slice,
         )
 
+    if isinstance(expr, ast.BlockExpression):
+        return HirBlockExpression(
+            span,
+            resolved,
+            tuple(lower_statement(stmt, checker, symbols) for stmt in expr.statements),
+            lower_expression(expr.value, checker, symbols),
+        )
+
     raise NotImplementedError(f"HIR lowering for {type(expr).__name__} is not implemented")
 
 
@@ -238,6 +254,75 @@ def lower_statement(
             span,
             unit,
             lower_expression(statement.value, checker, symbols),
+        )
+
+    if isinstance(statement, ast.BlockStatement):
+        return HirBlock(
+            span,
+            unit,
+            tuple(
+                lower_statement(stmt, checker, symbols) for stmt in statement.statements
+            ),
+        )
+    if isinstance(statement, ast.IfStatement):
+        else_branch = statement.else_branch
+        return HirIf(
+            span,
+            unit,
+            lower_expression(statement.condition, checker, symbols),
+            lower_statement(statement.then_branch, checker, symbols),
+            lower_statement(else_branch, checker, symbols)
+            if else_branch is not None
+            else None,
+        )
+    if isinstance(statement, ast.WhileStatement):
+        return HirWhile(
+            span,
+            unit,
+            lower_expression(statement.condition, checker, symbols),
+            lower_statement(statement.body, checker, symbols),
+        )
+    if isinstance(statement, ast.ForStatement):
+        return HirFor(
+            span,
+            unit,
+            statement.name.name,
+            symbols.symbol(statement.name.name),
+            lower_expression(statement.iterable, checker, symbols),
+            lower_statement(statement.body, checker, symbols),
+        )
+    if isinstance(statement, ast.TryCatchStatement):
+        return HirTryCatch(
+            span,
+            unit,
+            lower_statement(statement.try_block, checker, symbols),
+            statement.catch_name.name,
+            symbols.symbol(statement.catch_name.name),
+            lower_statement(statement.catch_block, checker, symbols),
+        )
+    if isinstance(statement, ast.FunctionDeclaration):
+        signature = checker.functions[statement.name.name]
+        parameters = tuple(
+            HirParameter(
+                parameter.name.span or SourceSpan(1, 1),
+                annotation_for_type(parameter_type),
+                parameter.name.name,
+                symbols.symbol(parameter.name.name),
+            )
+            for parameter, parameter_type in zip(
+                statement.parameters, signature.parameters
+            )
+        )
+        return HirFunction(
+            span,
+            unit,
+            statement.name.name,
+            symbols.symbol(statement.name.name),
+            parameters,
+            annotation_for_type(signature.return_type)
+            if signature.return_type is not None
+            else unit_type(),
+            lower_expression(statement.body, checker, symbols),
         )
 
     raise NotImplementedError(

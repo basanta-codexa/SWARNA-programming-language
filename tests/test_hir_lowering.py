@@ -1,15 +1,22 @@
 import unittest
+from dataclasses import dataclass
 
 from compiler.ast import nodes as ast
+from compiler.diagnostics import SourceSpan
 from compiler.hir.lower import lower_expression, lower_statement
 from compiler.hir.nodes import (
     HirAssign,
     HirBinary,
+    HirBlock,
+    HirBlockExpression,
     HirBreak,
     HirCall,
     HirContinue,
     HirConvertIntToFloat,
     HirExpressionStatement,
+    HirFor,
+    HirFunction,
+    HirIf,
     HirIfExpression,
     HirIndex,
     HirIndexAssign,
@@ -17,15 +24,25 @@ from compiler.hir.nodes import (
     HirList,
     HirLiteral,
     HirMap,
+    HirParameter,
     HirPrint,
     HirReturn,
     HirThrow,
+    HirTryCatch,
     HirVariable,
+    HirWhile,
     unit_type,
 )
 from compiler.lexer.lexer import Lexer
 from compiler.parser.parser import Parser
 from compiler.semantic.checker import TypeChecker
+
+
+@dataclass(frozen=True)
+class UnsupportedNode:
+    """A node with a span that no lowerer recognizes."""
+
+    span: SourceSpan | None = None
 
 
 def checked(source: str) -> tuple[ast.Program, TypeChecker]:
@@ -107,10 +124,9 @@ class TestHirExpressionLowering(unittest.TestCase):
         self.assertEqual(len(map_index.collection.entries), 1)
 
     def test_unsupported_node_raises_not_implemented(self):
-        program, checker = checked("print(1)")
-        block = ast.BlockExpression([], ast.IntegerLiteral(1))
+        _, checker = checked("print(1)")
         with self.assertRaises(NotImplementedError):
-            lower_expression(block, checker)
+            lower_expression(UnsupportedNode(), checker)
 
 
 class TestHirStatementLowering(unittest.TestCase):
@@ -167,11 +183,64 @@ class TestHirStatementLowering(unittest.TestCase):
                 self.assertIsInstance(node, expected)
                 self.assertEqual(node.type, unit_type())
 
-    def test_control_flow_is_not_yet_supported(self):
+    def test_unsupported_statement_raises_not_implemented(self):
         _, checker = checked("print(1)")
-        statement = ast.WhileStatement(ast.BoolLiteral(True), ast.BlockStatement([]))
         with self.assertRaises(NotImplementedError):
-            lower_statement(statement, checker)
+            lower_statement(UnsupportedNode(), checker)
+
+
+class TestHirControlFlowLowering(unittest.TestCase):
+    def test_if_statement_lowers_both_branches(self):
+        program, checker = checked("if true { print(1) } else { print(2) }")
+        node = lower_statement(program.statements[0], checker)
+        self.assertIsInstance(node, HirIf)
+        self.assertIsInstance(node.then_branch, HirBlock)
+        self.assertIsInstance(node.else_branch, HirBlock)
+        self.assertEqual(node.type, unit_type())
+
+    def test_while_statement_lowers_condition_and_body(self):
+        program, checker = checked("let i = 0 while i < 2 { i = i + 1 }")
+        node = lower_statement(program.statements[1], checker)
+        self.assertIsInstance(node, HirWhile)
+        self.assertIsInstance(node.condition, HirBinary)
+        self.assertIsInstance(node.body, HirBlock)
+
+    def test_for_statement_carries_loop_symbol(self):
+        program, checker = checked("for x in [1, 2] { print(x) }")
+        node = lower_statement(program.statements[0], checker)
+        self.assertIsInstance(node, HirFor)
+        self.assertGreater(node.symbol, 0)
+        self.assertIsInstance(node.iterable, HirList)
+        self.assertIsInstance(node.body, HirBlock)
+
+    def test_try_catch_carries_catch_symbol(self):
+        program, checker = checked('try { throw "boom" } catch e { print(e) }')
+        node = lower_statement(program.statements[0], checker)
+        self.assertIsInstance(node, HirTryCatch)
+        self.assertGreater(node.catch_symbol, 0)
+        self.assertIsInstance(node.try_block, HirBlock)
+        self.assertIsInstance(node.catch_block, HirBlock)
+
+    def test_function_lowers_parameters_and_return_type(self):
+        program, checker = checked("fn add(a: Int, b: Int) -> Int { a + b }")
+        node = lower_statement(program.statements[0], checker)
+        self.assertIsInstance(node, HirFunction)
+        self.assertEqual(len(node.parameters), 2)
+        self.assertTrue(all(isinstance(p, HirParameter) for p in node.parameters))
+        self.assertNotEqual(node.parameters[0].symbol, node.parameters[1].symbol)
+        self.assertEqual(node.return_type.name, "Int")
+        self.assertIsInstance(node.body, HirBinary)
+
+    def test_block_expression_lowers_statements_and_value(self):
+        _, checker = checked("print(1)")
+        block = ast.BlockExpression(
+            [ast.PrintStatement((ast.IntegerLiteral(1),))],
+            ast.IntegerLiteral(2),
+        )
+        node = lower_expression(block, checker)
+        self.assertIsInstance(node, HirBlockExpression)
+        self.assertEqual(len(node.statements), 1)
+        self.assertIsInstance(node.value, HirLiteral)
 
 
 if __name__ == "__main__":
