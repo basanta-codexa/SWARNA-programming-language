@@ -32,6 +32,7 @@ from compiler.hir.nodes import (
     HirMap,
     HirParameter,
     HirPrint,
+    HirProgram,
     HirReturn,
     HirStatement,
     HirThrow,
@@ -327,4 +328,18 @@ def lower_statement(
 
     raise NotImplementedError(
         f"HIR lowering for {type(statement).__name__} is not implemented"
+    )
+
+
+def lower_program(program: ast.Program, checker: TypeChecker) -> HirProgram:
+    """Lower a whole checked program. Backends do not consume this yet."""
+
+    symbols = SymbolTable(checker)
+    return HirProgram(
+        program.span or SourceSpan(1, 1),
+        unit_type(),
+        tuple(
+            lower_statement(statement, checker, symbols)
+            for statement in program.statements
+        ),
     )

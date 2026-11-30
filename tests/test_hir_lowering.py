@@ -1,9 +1,11 @@
+import os
 import unittest
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+from pathlib import Path
 
 from compiler.ast import nodes as ast
 from compiler.diagnostics import SourceSpan
-from compiler.hir.lower import lower_expression, lower_statement
+from compiler.hir.lower import lower_expression, lower_program, lower_statement
 from compiler.hir.nodes import (
     HirAssign,
     HirBinary,
@@ -26,6 +28,7 @@ from compiler.hir.nodes import (
     HirMap,
     HirParameter,
     HirPrint,
+    HirProgram,
     HirReturn,
     HirThrow,
     HirTryCatch,
@@ -36,6 +39,34 @@ from compiler.hir.nodes import (
 from compiler.lexer.lexer import Lexer
 from compiler.parser.parser import Parser
 from compiler.semantic.checker import TypeChecker
+from swarna.__main__ import run_source
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def walk_expressions(node):
+    """Yield every AST expression in a program tree."""
+
+    if isinstance(node, ast.Expression):
+        yield node
+    for field in fields(node):
+        value = getattr(node, field.name)
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                if hasattr(item, "__dataclass_fields__"):
+                    yield from walk_expressions(item)
+        elif hasattr(value, "__dataclass_fields__"):
+            yield from walk_expressions(value)
+
+
+def run_in_repo(source: str) -> str:
+    previous = os.getcwd()
+    os.chdir(ROOT)
+    try:
+        return run_source(source)
+    finally:
+        os.chdir(previous)
 
 
 @dataclass(frozen=True)
@@ -241,6 +272,49 @@ class TestHirControlFlowLowering(unittest.TestCase):
         self.assertIsInstance(node, HirBlockExpression)
         self.assertEqual(len(node.statements), 1)
         self.assertIsInstance(node.value, HirLiteral)
+
+
+class TestHirProgramLowering(unittest.TestCase):
+    def assert_types_match_checker(self, program, checker):
+        for expression in walk_expressions(program):
+            key = id(expression)
+            if key in checker.expression_types:
+                with self.subTest(expression=type(expression).__name__):
+                    lowered = lower_expression(expression, checker)
+                    self.assertEqual(lowered.type, checker.expression_types[key])
+
+    def test_lowers_team_averages_example(self):
+        source = (ROOT / "examples" / "team_averages.sw").read_text(encoding="utf-8")
+        program, checker = checked(source)
+        hir = lower_program(program, checker)
+        self.assertIsInstance(hir, HirProgram)
+        self.assertEqual(len(hir.statements), len(program.statements))
+        self.assertEqual(run_in_repo(source), '{"Blue": 90.0, "Red": 82.0}')
+        self.assert_types_match_checker(program, checker)
+
+    def test_lowers_language_tour_example(self):
+        source = (ROOT / "examples" / "language_tour.sw").read_text(encoding="utf-8")
+        program, checker = checked(source)
+        hir = lower_program(program, checker)
+        self.assertIsInstance(hir, HirProgram)
+        self.assertEqual(len(hir.statements), len(program.statements))
+        self.assertEqual(
+            run_in_repo(source),
+            "\n".join(
+                [
+                    "Grade report",
+                    "ADA: A",
+                    "Ada scored 92",
+                    "Grace scored 85",
+                    "Linus scored 77",
+                    "[85, 77]",
+                    "254",
+                    "Skipped: missing submission",
+                    "Done",
+                ]
+            ),
+        )
+        self.assert_types_match_checker(program, checker)
 
 
 if __name__ == "__main__":
