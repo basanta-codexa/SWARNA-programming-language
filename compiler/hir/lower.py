@@ -10,17 +10,28 @@ from __future__ import annotations
 from compiler.ast import nodes as ast
 from compiler.diagnostics import SourceSpan
 from compiler.hir.nodes import (
+    HirAssign,
     HirBinary,
+    HirBreak,
     HirCall,
+    HirContinue,
     HirConvertIntToFloat,
     HirExpression,
+    HirExpressionStatement,
     HirIfExpression,
     HirIndex,
+    HirIndexAssign,
+    HirLet,
     HirList,
     HirLiteral,
     HirMap,
+    HirPrint,
+    HirReturn,
+    HirStatement,
+    HirThrow,
     HirUnary,
     HirVariable,
+    unit_type,
 )
 from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
 
@@ -155,3 +166,80 @@ def lower_expression(
         )
 
     raise NotImplementedError(f"HIR lowering for {type(expr).__name__} is not implemented")
+
+
+def lower_statement(
+    statement: ast.Statement,
+    checker: TypeChecker,
+    symbols: SymbolTable | None = None,
+) -> HirStatement:
+    """Lower one checked statement. Raises for constructs not yet supported."""
+
+    if symbols is None:
+        symbols = SymbolTable(checker)
+
+    span = statement.span or SourceSpan(1, 1)
+    unit = unit_type()
+
+    if isinstance(statement, ast.LetStatement):
+        return HirLet(
+            span,
+            unit,
+            statement.name.name,
+            symbols.symbol(statement.name.name),
+            lower_expression(statement.value, checker, symbols),
+            statement.constant,
+        )
+    if isinstance(statement, ast.AssignmentStatement):
+        return HirAssign(
+            span,
+            unit,
+            statement.name.name,
+            symbols.symbol(statement.name.name),
+            lower_expression(statement.value, checker, symbols),
+        )
+    if isinstance(statement, ast.IndexAssignmentStatement):
+        target = lower_expression(statement.target, checker, symbols)
+        if not isinstance(target, HirIndex):
+            raise NotImplementedError("index assignment target is not an index node")
+        return HirIndexAssign(
+            span,
+            unit,
+            target,
+            lower_expression(statement.value, checker, symbols),
+        )
+    if isinstance(statement, ast.PrintStatement):
+        return HirPrint(
+            span,
+            unit,
+            tuple(
+                lower_expression(value, checker, symbols)
+                for value in statement.values
+            ),
+        )
+    if isinstance(statement, ast.ExpressionStatement):
+        return HirExpressionStatement(
+            span,
+            unit,
+            lower_expression(statement.expression, checker, symbols),
+        )
+    if isinstance(statement, ast.BreakStatement):
+        return HirBreak(span, unit)
+    if isinstance(statement, ast.ContinueStatement):
+        return HirContinue(span, unit)
+    if isinstance(statement, ast.ReturnStatement):
+        return HirReturn(
+            span,
+            unit,
+            lower_expression(statement.value, checker, symbols),
+        )
+    if isinstance(statement, ast.ThrowStatement):
+        return HirThrow(
+            span,
+            unit,
+            lower_expression(statement.value, checker, symbols),
+        )
+
+    raise NotImplementedError(
+        f"HIR lowering for {type(statement).__name__} is not implemented"
+    )
