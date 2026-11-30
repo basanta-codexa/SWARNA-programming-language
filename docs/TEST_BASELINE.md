@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `5b91f7b`.
+**Status:** verified snapshot at commit `1909ee8`.
 
 **Purpose:** record the current test surface, exact commands, pass counts,
 coverage areas, and gaps before adding new layers from the production blueprint.
@@ -18,10 +18,10 @@ Canonical full-suite commands:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 961 tests ... OK
+# Ran 991 tests ... OK
 
 python -m unittest discover -v
-# Ran 961 tests ... OK
+# Ran 991 tests ... OK
 ```
 
 Both forms work because `tests/` is a package and discovery starts at the
@@ -48,9 +48,9 @@ Local runs were executed on Python:
 
 | Version | Result |
 |---|---|
-| 3.10 | 961 tests, OK |
-| 3.13 | 961 tests, OK |
-| 3.14.1 | 961 tests, OK |
+| 3.10 | 991 tests, OK |
+| 3.13 | 991 tests, OK |
+| 3.14.1 | 991 tests, OK |
 
 Python 3.11 and 3.12 are not installed locally, but CI covers them.
 
@@ -94,6 +94,8 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_examples` | 4 | runnable examples and VM parity |
 | `tests.test_files` | 2 | BOM-aware file reading |
 | `tests.test_float_coercion` | 10 | Float storage/annotation coercion |
+| `tests.test_hir_lowering` | 22 | HIR expression, statement, control-flow, and example lowering |
+| `tests.test_hir_nodes` | 8 | frozen HIR node vocabulary |
 | `tests.test_host_exceptions` | 5 | host traceback boundary |
 | `tests.test_identifier_syntax` | 3 | identifier rules |
 | `tests.test_index_diagnostics` | 4 | index error span parity |
@@ -115,7 +117,7 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_values` | 6 | value formatting |
 | `tests.test_vm` | 140 | VM semantics and diagnostics |
 
-**Total: 961 tests.**
+**Total: 991 tests.**
 
 The suite layout is guarded: duplicate test classes that used to appear after
 `unittest.main()` were removed, and `tests.test_suite_layout` prevents them
@@ -129,6 +131,7 @@ from returning.
 - parser precedence, AST construction, syntax diagnostics
 - reserved words, chained comparisons, print-specific syntax
 - diagnostics rendering, spans, hints, categories, codes, severity, labels
+- HIR node definitions and AST-to-HIR lowering (analysis only; no backend consumes HIR)
 
 ### 4.2 Semantic analysis
 
@@ -175,7 +178,7 @@ python -m coverage report -m
 python -m coverage report --fail-under=90
 ```
 
-The run executed all 961 tests successfully. Statement coverage by module:
+The run executed all 991 tests successfully. Statement coverage by module:
 
 | Module | Stmts | Miss | Cover |
 |---|---:|---:|---:|
@@ -189,6 +192,9 @@ The run executed all 961 tests successfully. Statement coverage by module:
 | `compiler/codegen/compiler.py` | 448 | 31 | 93% |
 | `compiler/csv_schema.py` | 41 | 1 | 98% |
 | `compiler/diagnostics.py` | 108 | 0 | 100% |
+| `compiler/hir/__init__.py` | 0 | 0 | 100% |
+| `compiler/hir/lower.py` | 116 | 4 | 97% |
+| `compiler/hir/nodes.py` | 129 | 0 | 100% |
 | `compiler/lexer/__init__.py` | 0 | 0 | 100% |
 | `compiler/lexer/lexer.py` | 195 | 7 | 96% |
 | `compiler/lexer/tokens.py` | 62 | 0 | 100% |
@@ -205,7 +211,7 @@ The run executed all 961 tests successfully. Statement coverage by module:
 | `swarna/__init__.py` | 2 | 0 | 100% |
 | `swarna/__main__.py` | 243 | 55 | 77% |
 
-**Total: 4,150 statements, 299 missed, 93% statement coverage.**
+**Total: 4,395 statements, 303 missed, 93% statement coverage.**
 
 This exceeds the blueprint's 85% core coverage target. The lowest-covered
 modules are the CLI entry point (`swarna/__main__.py`, 77%), the VM (89%), and
@@ -256,7 +262,7 @@ What it does **not** yet enforce from blueprint §10.7:
 ## 7. Baseline conclusion
 
 The current suite is a strong regression baseline for the implemented language:
-961 tests, all passing locally and across the declared CI matrix. The highest
+991 tests, all passing locally and across the declared CI matrix. The highest
 value next testing work is not more feature tests, but **test infrastructure**:
 structured diagnostic assertions, golden fixtures, property-based tests, and
 lint/type checks. The parity harness and the 90% coverage gate are in place.

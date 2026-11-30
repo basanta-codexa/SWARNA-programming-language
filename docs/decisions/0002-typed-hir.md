@@ -1,6 +1,6 @@
 # ADR 0002: Minimal typed HIR for existing SWARNA
 
-**Status:** Accepted (design only; implementation deferred)
+**Status:** Accepted; phase 1 implemented at `1909ee8`
 
 **Date:** 2026-11-28
 
@@ -91,15 +91,20 @@ change with its own compatibility assessment.
 
 ```bash
 python -m unittest discover -s tests
-# Ran 961 tests ... OK
+# Ran 991 tests ... OK
+
+python -m unittest tests.test_hir_nodes tests.test_hir_lowering
+# covers node vocabulary and lowering of all supported AST constructs
 
 python -m unittest tests.test_examples tests.test_engine_parity_table
 # covers both examples and the generic parity harness
 ```
 
-This ADR changes no source code, so all existing behavior is preserved by
-construction. Phase 1 implementation must re-run these commands and add HIR
-lowering tests before it is considered done.
+The ADR itself changed no source code. Phase 1 was then implemented at
+`468385c`–`1909ee8`: HIR nodes, expression and statement lowering, control
+flow, and `lower_program()`. Tests lower both examples, confirm HIR types match
+`checker.expression_types`, and confirm program output is unchanged. No backend
+consumes HIR yet, as required by the decision.
 
 ## References
 

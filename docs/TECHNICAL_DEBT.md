@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `5b91f7b`.
+**Status:** verified snapshot at commit `1909ee8`.
 
 **Method:** source inspection, test runs, CI records, and command-line checks.
 
@@ -30,7 +30,7 @@ future 1.0 features are marked deferred rather than treated as defects.
 | D04 | High | Testing | RESOLVED — coverage measured and gated in CI | `5eff6db`; `coverage>=7` declared as a dev dependency and every CI job runs `--fail-under=90` against a 93% baseline | None; raise the floor only after low-coverage areas are triaged |
 | D05 | High | Release | RESOLVED — 0.2.0 section cut with migration notes | `039c086`; `CHANGELOG.md` has `[Unreleased]` then `[0.2.0] - 2026-11-27` with Added/Changed/Fixed/Migration Notes | None; keep `[Unreleased]` empty between releases |
 | D06 | Medium | VM | No bytecode verifier or serialized bytecode format | no verifier module; VM consumes in-memory `CompiledProgram`; 60 opcodes exist | Document actual opcode stack effects before designing verification |
-| D07 | Medium | Architecture | No typed HIR; compiler consumes AST directly | no `hir/` directory; `Compiler.compile()` walks AST in `compiler/codegen/compiler.py` | Write HIR ADR; prototype only for existing supported constructs |
+| D07 | Medium | Architecture | PARTIAL — HIR phase 1 done; backends still consume AST | `compiler/hir/` with nodes and full AST lowering at `1909ee8`; ADR 0002 at `4a96764`; both examples lower with checker-matching types | Approve a phase-2 ADR before migrating either backend to HIR |
 | D08 | Medium | Runtime | Builtin dispatch is duplicated in interpreter and VM | `Interpreter.eval_call()` and VM builtin opcodes implement overlapping behavior | Add a shared builtin specification/helper table where practical; preserve parity |
 | D09 | Medium | Testing | RESOLVED — generic table-driven parity harness added | `bbe7229`; `tests/test_engine_parity_table.py` has `run_both_engines()` plus 8 cases; 941 tests OK on 3.10/3.13/3.14 | Extend `CASES` when new language features land |
 | D10 | Medium | Testing | No golden fixtures, property-based tests, fuzz tests, or benchmarks | `tests/golden/`, fuzz harnesses, and benchmark suite are absent | Add golden fixtures first; fuzz/property work after release gates are stable |
@@ -108,6 +108,7 @@ without new evidence:
 - CLI grammar settled in ADR 0001 (`82e3271`)
 - language-tour example added and tested in both engines (`9f42b0b`)
 - structured diagnostic codes, severity, and labels with unchanged CLI output (`7847591`, `1fdeaf3`, `5b91f7b`)
+- typed HIR phase 1: ADR 0002 and full AST lowering verified on both examples (`4a96764`–`1909ee8`)
 
 ## 5. Prioritized next steps
 
@@ -122,6 +123,7 @@ Before calling the project portfolio-ready:
 7. Turn the coverage baseline into a CI gate after declaring coverage as a dev dependency — done at `5eff6db` (D04).
 8. Bump the package version to `0.2.0` to match the changelog section — done after `5eff6db`.
 9. Add structured diagnostic codes, severity, and labels — done at `5b91f7b` (Task 3).
+10. Design and implement typed HIR phase 1 — done at `1909ee8` (Task 4); backend migration needs a new ADR.
 
 Longer-term blueprint work (HIR, verifier, structs, enums, modules, tooling,
 GC) should start only after these smaller items are complete.
