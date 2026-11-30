@@ -1,4 +1,4 @@
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, Expression, ExpressionStatement, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
+from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
@@ -20,6 +20,7 @@ class Parser:
     def __init__(self, lexer: Lexer):
         self.lexer = lexer
         self.current = self.lexer.next_token()
+        self.struct_names: set[str] = set()
 
     def _save(self):
         return (
@@ -97,6 +98,8 @@ class Parser:
             return self.parse_try_catch_statement()
         if self.current.type == TokenType.KEYWORD_FN:
             return self.parse_function_declaration()
+        if self.current.type == TokenType.KEYWORD_STRUCT:
+            return self.parse_struct_declaration()
         if self.current.type == TokenType.IDENTIFIER and self.current.value == "print":
             return self.parse_print_statement()
         if self.current.type == TokenType.IDENTIFIER:
@@ -120,35 +123,40 @@ class Parser:
                 raise SwarnaSyntaxError(
                     "Invalid assignment target",
                     expr.span,
-                    hint="Assignments must target a name or index, as in `name = value` or `values[i] = value`.",
+                    hint="Assignments must target a name, index, or field.",
                 )
-            return ExpressionStatement(expression=expr, span=expr.span)
-        if self.current.type == TokenType.LBRACKET:
-            target = self.parse_index(name)
-            while self.current.type == TokenType.LBRACKET:
-                target = self.parse_index(target)
-            if self.current.type == TokenType.EQUAL:
-                self._expect(
-                    TokenType.EQUAL,
-                    "Expected '=' in index assignment",
-                    hint="Assign an element as `values[index] = value`.",
-                )
-                value = self.parse_expression()
-                return IndexAssignmentStatement(target=target, value=value, span=name_token.span)
-            return ExpressionStatement(expression=target, span=target.span)
+        while self.current.type in (TokenType.LBRACKET, TokenType.DOT):
+            if self.current.type == TokenType.LBRACKET:
+                expr = self.parse_index(expr)
+            else:
+                expr = self.parse_field_access(expr)
         if self.current.type == TokenType.EQUAL:
             self._expect(
                 TokenType.EQUAL,
                 "Expected '=' in assignment",
-                hint="Assignments use `name = value`.",
+                hint="Assignments use `name = value`, `values[i] = value`, or `value.field = value`.",
             )
             value = self.parse_expression()
-            return AssignmentStatement(name=name, value=value, span=name_token.span)
-        raise SwarnaSyntaxError(
-            "Expected statement",
-            self.current.span,
-            hint="Expected an assignment, a function call, or another statement.",
-        )
+            if isinstance(expr, Identifier):
+                return AssignmentStatement(name=expr, value=value, span=name_token.span)
+            if isinstance(expr, IndexExpression):
+                return IndexAssignmentStatement(
+                    target=expr, value=value, span=name_token.span
+                )
+            if isinstance(expr, FieldAccess):
+                return FieldAssignment(target=expr, value=value, span=name_token.span)
+            raise SwarnaSyntaxError(
+                "Invalid assignment target",
+                expr.span,
+                hint="Assignments must target a name, index, or field.",
+            )
+        if isinstance(expr, Identifier):
+            raise SwarnaSyntaxError(
+                "Expected statement",
+                self.current.span,
+                hint="Expected an assignment, a function call, or another statement.",
+            )
+        return ExpressionStatement(expression=expr, span=expr.span)
 
     def parse_function_declaration(self) -> FunctionDeclaration:
         fn_token = self.current
@@ -194,6 +202,99 @@ class Parser:
             return_type=return_type,
             body=body,
             span=fn_token.span,
+        )
+
+    def parse_struct_declaration(self) -> StructDeclaration:
+        keyword = self.current
+        self._advance()
+        name_token = self.current
+        name_value = self._expect_identifier(
+            "a struct name",
+            "Expected struct name",
+            "Write `struct Name { field: Type }` with a non-keyword name.",
+        )
+        name = Identifier(name_value, span=name_token.span)
+        self.struct_names.add(name_value)
+        self._expect(
+            TokenType.LBRACE,
+            "Expected '{' after struct name",
+            hint="Struct fields go inside braces, as in `struct Point { x: Int }`.",
+        )
+        fields: list[Parameter] = []
+        while self.current.type not in (TokenType.RBRACE, TokenType.EOF):
+            field_token = self.current
+            field_name = self._expect_identifier(
+                "a field name",
+                "Expected field name",
+                "Write each field as `name: Type`.",
+            )
+            self._expect(
+                TokenType.COLON,
+                "Expected ':' after field name",
+                hint="Fields need a type, as in `name: String`.",
+            )
+            type_name = self.parse_type_annotation(
+                "Expected a field type",
+                "Use `Int`, `Float`, `String`, `Bool`, `List[T]`, `Map[K, V]`, or another struct name.",
+            )
+            fields.append(
+                Parameter(
+                    name=Identifier(field_name, span=field_token.span),
+                    type_name=type_name,
+                )
+            )
+            if self.current.type == TokenType.COMMA:
+                self._advance()
+        self._expect(
+            TokenType.RBRACE,
+            "Expected '}' after struct fields",
+            hint="Close the struct declaration with `}`.",
+        )
+        return StructDeclaration(name=name, fields=fields, span=keyword.span)
+
+    def parse_struct_construction(self, name: Identifier) -> StructConstruction:
+        self._expect(
+            TokenType.LBRACE,
+            "Expected '{' after struct name",
+            hint="Construct a struct as `Name { field: value }`.",
+        )
+        fields: list[tuple[Identifier, Expression]] = []
+        while self.current.type not in (TokenType.RBRACE, TokenType.EOF):
+            field_token = self.current
+            field_name = self._expect_identifier(
+                "a field name",
+                "Expected field name",
+                "Write each field as `name: value`.",
+            )
+            self._expect(
+                TokenType.COLON,
+                "Expected ':' after field name",
+                hint="Write fields as `name: value`.",
+            )
+            value = self.parse_expression()
+            fields.append((Identifier(field_name, span=field_token.span), value))
+            if self.current.type == TokenType.COMMA:
+                self._advance()
+        self._expect(
+            TokenType.RBRACE,
+            "Expected '}' after struct fields",
+            hint="Close the struct construction with `}`.",
+        )
+        return StructConstruction(name=name, fields=fields, span=name.span)
+
+    def parse_field_access(self, object: Expression) -> FieldAccess:
+        dot = self.current
+        self._advance()
+        token = self.current
+        field_name = self._expect_identifier(
+            "a field name",
+            "Expected field name after '.'",
+            "Write field access as `value.field`.",
+        )
+        return FieldAccess(
+            object=object,
+            name=Identifier(field_name, span=token.span),
+            span=dot.span,
         )
 
     def parse_parameter(self) -> Parameter:
@@ -627,8 +728,11 @@ class Parser:
             self._advance()
             return UnaryExpression(operator=op, operand=self.parse_factor(), span=op_token.span)
         node = self.parse_primary()
-        while self.current.type == TokenType.LBRACKET:
-            node = self.parse_index(node)
+        while self.current.type in (TokenType.LBRACKET, TokenType.DOT):
+            if self.current.type == TokenType.LBRACKET:
+                node = self.parse_index(node)
+            else:
+                node = self.parse_field_access(node)
         return node
 
     def parse_primary(self) -> Expression:
@@ -674,6 +778,11 @@ class Parser:
             callee = Identifier(token.value, span=token.span)
             if self.current.type == TokenType.LPAREN:
                 return self.parse_call(callee)
+            if (
+                self.current.type == TokenType.LBRACE
+                and token.value in self.struct_names
+            ):
+                return self.parse_struct_construction(callee)
             return callee
         if self.current.type == TokenType.LPAREN:
             lparen = self.current

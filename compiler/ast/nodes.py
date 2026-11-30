@@ -105,7 +105,35 @@ class MapLiteral:
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Expression = IntegerLiteral | FloatLiteral | StringLiteral | BoolLiteral | UnitLiteral | BinaryExpression | IfExpression | BlockExpression | CallExpression | ListLiteral | IndexExpression | MapLiteral | Identifier | UnaryExpression
+@dataclass(frozen=True)
+class StructDeclaration:
+    name: Identifier
+    fields: list[Parameter]
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class StructConstruction:
+    name: Identifier
+    fields: list[tuple[Identifier, Expression]]
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class FieldAccess:
+    object: Expression
+    name: Identifier
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class FieldAssignment:
+    target: FieldAccess
+    value: Expression
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+Expression = IntegerLiteral | FloatLiteral | StringLiteral | BoolLiteral | UnitLiteral | BinaryExpression | IfExpression | BlockExpression | CallExpression | ListLiteral | IndexExpression | MapLiteral | Identifier | UnaryExpression | StructConstruction | FieldAccess
 
 
 @dataclass(frozen=True)
@@ -222,7 +250,7 @@ class FunctionDeclaration:
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration
+Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration
 
 
 @dataclass(frozen=True)

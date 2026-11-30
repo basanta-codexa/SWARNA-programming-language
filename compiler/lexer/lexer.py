@@ -154,6 +154,8 @@ class Lexer:
                 return Token(TokenType.KEYWORD_CATCH, value, line, column)
             if value == "fn":
                 return Token(TokenType.KEYWORD_FN, value, line, column)
+            if value == "struct":
+                return Token(TokenType.KEYWORD_STRUCT, value, line, column)
             if value == "and":
                 return Token(TokenType.KEYWORD_AND, value, line, column)
             if value == "or":
@@ -242,6 +244,7 @@ class Lexer:
             ";": TokenType.SEMICOLON,
             ":": TokenType.COLON,
             ",": TokenType.COMMA,
+            ".": TokenType.DOT,
         }
         if ch in single_char:
             self.advance()
