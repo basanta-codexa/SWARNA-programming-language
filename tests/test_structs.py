@@ -10,7 +10,12 @@ from compiler.ast.nodes import (
     StructConstruction,
     StructDeclaration,
 )
-from compiler.diagnostics import SwarnaSyntaxError
+from compiler.diagnostics import (
+    DiagnosticCode,
+    SwarnaSemanticError,
+    SwarnaSyntaxError,
+)
+from compiler.semantic.checker import TypeChecker
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
 from compiler.parser.parser import Parser
@@ -18,6 +23,13 @@ from compiler.parser.parser import Parser
 
 def parse(source: str):
     return Parser(Lexer(source)).parse_program()
+
+
+def checked(source: str):
+    program = parse(source)
+    checker = TypeChecker()
+    checker.check(program)
+    return program, checker
 
 
 class TestStructLexing(unittest.TestCase):
@@ -93,6 +105,70 @@ class TestStructParsing(unittest.TestCase):
     def test_unknown_field_is_parsed_before_validation(self):
         program = parse("struct Point { x: Int } let p = Point { z: 1 }")
         self.assertIsInstance(program.statements[1].value, StructConstruction)
+
+
+class TestStructChecking(unittest.TestCase):
+    def test_valid_struct_program_checks(self):
+        program, checker = checked(
+            "struct Point { x: Int, y: Float } "
+            "let p = Point { x: 1, y: 2.0 } print(p.x)"
+        )
+        field_access = program.statements[2].values[0]
+        self.assertEqual(checker.expression_types[id(field_access)].name, "Int")
+
+    def test_nested_struct_field_access_checks(self):
+        checked(
+            "struct Inner { v: Int } struct Outer { inner: Inner } "
+            "let o = Outer { inner: Inner { v: 1 } } print(o.inner.v)"
+        )
+
+    def test_field_assignment_checks(self):
+        checked("struct Point { x: Int } let p = Point { x: 1 } p.x = 2")
+
+    def assert_struct_error(self, source: str, code: DiagnosticCode):
+        with self.assertRaises(SwarnaSemanticError) as raised:
+            checked(source)
+        self.assertEqual(raised.exception.code, code)
+
+    def test_duplicate_struct_declaration(self):
+        self.assert_struct_error(
+            "struct Point { x: Int } struct Point { y: Int }",
+            DiagnosticCode.DUPLICATE_STRUCT,
+        )
+
+    def test_duplicate_field_declaration(self):
+        self.assert_struct_error(
+            "struct Point { x: Int, x: Float }", DiagnosticCode.DUPLICATE_FIELD
+        )
+
+    def test_unknown_field_in_construction(self):
+        self.assert_struct_error(
+            "struct Point { x: Int } let p = Point { x: 1, z: 2 }",
+            DiagnosticCode.UNKNOWN_FIELD,
+        )
+
+    def test_missing_field_in_construction(self):
+        self.assert_struct_error(
+            "struct Point { x: Int, y: Int } let p = Point { x: 1 }",
+            DiagnosticCode.MISSING_FIELD,
+        )
+
+    def test_wrong_field_type(self):
+        self.assert_struct_error(
+            'struct Point { x: Int } let p = Point { x: "bad" }',
+            DiagnosticCode.FIELD_TYPE_MISMATCH,
+        )
+
+    def test_field_access_on_non_struct(self):
+        self.assert_struct_error(
+            "let x = 1 print(x.value)", DiagnosticCode.NOT_A_STRUCT
+        )
+
+    def test_const_struct_field_assignment(self):
+        self.assert_struct_error(
+            "struct Point { x: Int } const p = Point { x: 1 } p.x = 2",
+            DiagnosticCode.CONST_FIELD_ASSIGN,
+        )
 
 
 if __name__ == "__main__":

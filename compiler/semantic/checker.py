@@ -31,15 +31,19 @@ from compiler.ast.nodes import (
     ThrowStatement,
     TryCatchStatement,
     ExpressionStatement,
+    FieldAccess,
+    FieldAssignment,
     Statement,
     StringLiteral,
+    StructConstruction,
+    StructDeclaration,
     TypeAnnotation,
     UnaryExpression,
     UnitLiteral,
     WhileStatement,
 )
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
-from compiler.diagnostics import SourceSpan, SwarnaSemanticError
+from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError
 from runtime.values import UNIT, format_literal
 
 
@@ -237,10 +241,13 @@ class TypeChecker:
         self.assigned: set[str] = set(self.env)
         self.expression_types: dict[int, TypeAnnotation] = {}
         self.declared_names: set[str] = set()
+        self.structs: dict[str, dict[str, Type]] = {}
+        self.block_depth = 0
 
     def check(self, program: Program) -> None:
         saved_env = dict(self.env)
         saved_functions = dict(self.functions)
+        saved_structs = {name: dict(fields) for name, fields in self.structs.items()}
         self.loop_depth = 0
         self.function_depth = 0
         self.current_return_type = None
@@ -248,7 +255,9 @@ class TypeChecker:
         self.assigned = set(self.env)
         self.expression_types = {}
         self.declared_names = set()
+        self.block_depth = 0
         try:
+            self._declare_structs(program)
             self._declare_functions(program)
             self._infer_function_returns(program)
             for stmt in program.statements:
@@ -261,7 +270,36 @@ class TypeChecker:
         except SwarnaSemanticError:
             self.env = saved_env
             self.functions = saved_functions
+            self.structs = saved_structs
             raise
+
+    def _declare_structs(self, program: Program) -> None:
+        declarations = [
+            stmt for stmt in program.statements if isinstance(stmt, StructDeclaration)
+        ]
+        for stmt in declarations:
+            name = stmt.name.name
+            if name in self.structs:
+                self._error(
+                    f"Duplicate struct declaration '{name}'",
+                    stmt.name.span,
+                    "Use a different struct name.",
+                    category="duplicate-struct",
+                )
+            self.structs[name] = {}
+        for stmt in declarations:
+            fields: dict[str, Type] = {}
+            for field in stmt.fields:
+                field_name = field.name.name
+                if field_name in fields:
+                    self._error(
+                        f"Duplicate field '{field_name}' in struct '{stmt.name.name}'",
+                        field.name.span,
+                        "Use each field name once.",
+                        category="duplicate-field",
+                    )
+                fields[field_name] = self._resolve_type(field.type_name, None)
+            self.structs[stmt.name.name] = fields
 
     def _declare_functions(self, program: Program) -> None:
         seen: set[str] = set()
@@ -446,6 +484,8 @@ class TypeChecker:
                     "Use a scalar key type.",
                 )
             return Type.map_of(key_type, value_type)
+        if type_name.name in self.structs and not type_name.arguments:
+            return Type(type_name.name)
         self._error(
             f"Unknown type '{type_name.name}'",
             type_name.span,
@@ -453,6 +493,14 @@ class TypeChecker:
         )
 
     def check_statement(self, stmt: Statement) -> None:
+        if isinstance(stmt, StructDeclaration):
+            if self.block_depth or self.function_depth:
+                self._error(
+                    "Struct declarations are only allowed at the top level",
+                    stmt.span,
+                    "Move the declaration outside the block or function.",
+                )
+            return
         if isinstance(stmt, FunctionDeclaration):
             self._error(
                 "Function declarations are only allowed at the top level",
@@ -498,6 +546,36 @@ class TypeChecker:
                 span=stmt.name.span,
             )
             self.assigned.add(stmt.name.name)
+            return
+
+        if isinstance(stmt, FieldAssignment):
+            object_type = self.check_expression(stmt.target.object)
+            fields = self._struct_fields(object_type, stmt.target.object.span)
+            field_name = stmt.target.name.name
+            if field_name not in fields:
+                self._error(
+                    f"Struct '{object_type.label}' has no field '{field_name}'",
+                    stmt.target.name.span,
+                    "Use a field declared on the struct.",
+                    category="unknown-field",
+                )
+            if isinstance(stmt.target.object, Identifier):
+                binding = self.env.get(stmt.target.object.name)
+                if binding is not None and binding.constant:
+                    self._error(
+                        f"Cannot assign to field of const binding '{stmt.target.object.name}'",
+                        stmt.target.span,
+                        "Change the binding to `let` if the field needs to change.",
+                        category="immutable",
+                    )
+            value_type = self.check_expression(stmt.value)
+            if not self._is_assignable(fields[field_name], value_type):
+                self._error(
+                    f"Cannot assign {value_type.label} to field '{field_name}' of type {fields[field_name].label}",
+                    stmt.value.span,
+                    "Make the value match the field type.",
+                    category="field-type-mismatch",
+                )
             return
 
         if isinstance(stmt, AssignmentStatement):
@@ -789,8 +867,12 @@ class TypeChecker:
         return None
 
     def check_block(self, block: BlockStatement) -> None:
-        for stmt in block.statements:
-            self.check_statement(stmt)
+        self.block_depth += 1
+        try:
+            for stmt in block.statements:
+                self.check_statement(stmt)
+        finally:
+            self.block_depth -= 1
 
     def check_expression(self, expr: Expression) -> Type:
         result = self._check_expression_impl(expr)
@@ -871,6 +953,63 @@ class TypeChecker:
                     )
                 key_type, value_type = unified_key, unified_value
             return Type.map_of(key_type, value_type)
+
+        if isinstance(expr, StructConstruction):
+            name = expr.name.name
+            if name not in self.structs:
+                self._error(
+                    f"Unknown struct '{name}'",
+                    expr.name.span,
+                    "Declare the struct before constructing it.",
+                    category="unknown-struct",
+                )
+            declared = self.structs[name]
+            seen: set[str] = set()
+            for field_name, value in expr.fields:
+                if field_name.name in seen:
+                    self._error(
+                        f"Duplicate field '{field_name.name}' in struct construction",
+                        field_name.span,
+                        "Provide each field once.",
+                        category="duplicate-field",
+                    )
+                if field_name.name not in declared:
+                    self._error(
+                        f"Struct '{name}' has no field '{field_name.name}'",
+                        field_name.span,
+                        "Use a field declared on the struct.",
+                        category="unknown-field",
+                    )
+                value_type = self.check_expression(value)
+                if not self._is_assignable(declared[field_name.name], value_type):
+                    self._error(
+                        f"Cannot assign {value_type.label} to field '{field_name.name}' of type {declared[field_name.name].label}",
+                        value.span,
+                        "Make the value match the field type.",
+                        category="field-type-mismatch",
+                    )
+                seen.add(field_name.name)
+            missing = [field for field in declared if field not in seen]
+            if missing:
+                self._error(
+                    f"Missing field(s) for struct '{name}': {', '.join(missing)}",
+                    expr.span,
+                    "Provide every declared field.",
+                    category="missing-field",
+                )
+            return Type(name)
+
+        if isinstance(expr, FieldAccess):
+            object_type = self.check_expression(expr.object)
+            fields = self._struct_fields(object_type, expr.object.span)
+            if expr.name.name not in fields:
+                self._error(
+                    f"Struct '{object_type.label}' has no field '{expr.name.name}'",
+                    expr.name.span,
+                    "Use a field declared on the struct.",
+                    category="unknown-field",
+                )
+            return fields[expr.name.name]
 
         if isinstance(expr, IndexExpression):
             return self._check_index(expr)
@@ -1608,6 +1747,16 @@ class TypeChecker:
         if left is Type.STRING and right is Type.STRING:
             return True
         return left in (Type.INT, Type.FLOAT) and right in (Type.INT, Type.FLOAT)
+
+    def _struct_fields(self, type: Type, span: SourceSpan | None) -> dict[str, Type]:
+        if type.arguments or type.name not in self.structs:
+            self._error(
+                f"Type '{type.label}' is not a struct",
+                span,
+                "Use a declared struct value before accessing a field.",
+                category="not-a-struct",
+            )
+        return self.structs[type.name]
 
     @staticmethod
     def _error(

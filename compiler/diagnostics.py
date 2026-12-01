@@ -140,6 +140,14 @@ class DiagnosticCode(str, Enum):
     SEMANTIC = "E0302"
     RUNTIME = "E0401"
     ZERO_DIVISION = "E0402"
+    UNKNOWN_STRUCT = "E0203"
+    DUPLICATE_STRUCT = "E0204"
+    DUPLICATE_FIELD = "E0205"
+    UNKNOWN_FIELD = "E0206"
+    MISSING_FIELD = "E0207"
+    FIELD_TYPE_MISMATCH = "E0208"
+    NOT_A_STRUCT = "E0209"
+    CONST_FIELD_ASSIGN = "E0210"
 
     @classmethod
     def for_diagnostic(
@@ -151,6 +159,18 @@ class DiagnosticCode(str, Enum):
             return cls.UNDEFINED_NAME
         if category == "type-mismatch":
             return cls.TYPE_MISMATCH
+        struct_categories = {
+            "unknown-struct": cls.UNKNOWN_STRUCT,
+            "duplicate-struct": cls.DUPLICATE_STRUCT,
+            "duplicate-field": cls.DUPLICATE_FIELD,
+            "unknown-field": cls.UNKNOWN_FIELD,
+            "missing-field": cls.MISSING_FIELD,
+            "field-type-mismatch": cls.FIELD_TYPE_MISMATCH,
+            "not-a-struct": cls.NOT_A_STRUCT,
+            "immutable": cls.CONST_FIELD_ASSIGN,
+        }
+        if category in struct_categories:
+            return struct_categories[category]
         if issubclass(error_type, SwarnaNameError):
             return cls.UNDEFINED_NAME
         if issubclass(error_type, SwarnaTypeError):

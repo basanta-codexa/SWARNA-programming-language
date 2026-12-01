@@ -239,6 +239,14 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "SEMANTIC": "E0302",
                 "RUNTIME": "E0401",
                 "ZERO_DIVISION": "E0402",
+                "UNKNOWN_STRUCT": "E0203",
+                "DUPLICATE_STRUCT": "E0204",
+                "DUPLICATE_FIELD": "E0205",
+                "UNKNOWN_FIELD": "E0206",
+                "MISSING_FIELD": "E0207",
+                "FIELD_TYPE_MISMATCH": "E0208",
+                "NOT_A_STRUCT": "E0209",
+                "CONST_FIELD_ASSIGN": "E0210",
             },
         )
 
