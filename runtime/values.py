@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 from compiler.ast.nodes import TypeAnnotation
 from compiler.diagnostics import MAX_INT_DIGITS, SourceSpan, SwarnaRuntimeError, SwarnaTypeError
@@ -15,7 +16,16 @@ class _UnitValue:
 
 UNIT = _UnitValue()
 
-Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue
+
+@dataclass(frozen=True)
+class StructValue:
+    """A record value with named fields in declaration order."""
+
+    name: str
+    fields: dict[str, "Value"]
+
+
+Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue
 
 CYCLE_MARKER = "<cycle>"
 
@@ -156,6 +166,45 @@ def last_value(collection: Value, span: SourceSpan | None) -> Value:
     return collection[-1]
 
 
+def _require_struct(value: Value, span: SourceSpan | None) -> StructValue:
+    if not isinstance(value, StructValue):
+        raise SwarnaTypeError(
+            f"Type '{value_type_name(value)}' is not a struct",
+            span,
+            hint="Use a declared struct value before accessing a field.",
+            category="not-a-struct",
+        )
+    return value
+
+
+def struct_get(value: Value, field_name: str, span: SourceSpan | None) -> Value:
+    struct = _require_struct(value, span)
+    if field_name not in struct.fields:
+        raise SwarnaTypeError(
+            f"Struct '{struct.name}' has no field '{field_name}'",
+            span,
+            hint="Use a field declared on the struct.",
+            category="unknown-field",
+        )
+    return struct.fields[field_name]
+
+
+def struct_with_field(
+    value: Value, field_name: str, item: Value, span: SourceSpan | None
+) -> StructValue:
+    """Return a copy of a struct with one field replaced (value semantics)."""
+
+    struct = _require_struct(value, span)
+    if field_name not in struct.fields:
+        raise SwarnaTypeError(
+            f"Struct '{struct.name}' has no field '{field_name}'",
+            span,
+            hint="Use a field declared on the struct.",
+            category="unknown-field",
+        )
+    return StructValue(struct.name, {**struct.fields, field_name: item})
+
+
 def value_type_name(value: Value) -> str:
     """Return the user-facing name of a runtime value's type."""
 
@@ -173,6 +222,8 @@ def value_type_name(value: Value) -> str:
         return "List"
     if isinstance(value, dict):
         return "Map"
+    if isinstance(value, StructValue):
+        return value.name
     return type(value).__name__
 
 
@@ -201,6 +252,21 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
                 )
                 + "}"
             )
+        finally:
+            _seen.discard(marker)
+    if isinstance(value, StructValue):
+        if _seen is None:
+            _seen = set()
+        marker = id(value)
+        if marker in _seen:
+            return CYCLE_MARKER
+        _seen.add(marker)
+        try:
+            body = ", ".join(
+                f"{name}: {_format_item(item, _seen)}"
+                for name, item in value.fields.items()
+            )
+            return f"{value.name} {{ {body} }}"
         finally:
             _seen.discard(marker)
     if type(value) is int:
