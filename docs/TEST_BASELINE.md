@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `1909ee8`.
+**Status:** verified snapshot at commit `b7c7bf3`.
 
 **Purpose:** record the current test surface, exact commands, pass counts,
 coverage areas, and gaps before adding new layers from the production blueprint.
@@ -18,10 +18,10 @@ Canonical full-suite commands:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 991 tests ... OK
+# Ran 1031 tests ... OK
 
 python -m unittest discover -v
-# Ran 991 tests ... OK
+# Ran 1031 tests ... OK
 ```
 
 Both forms work because `tests/` is a package and discovery starts at the
@@ -48,9 +48,9 @@ Local runs were executed on Python:
 
 | Version | Result |
 |---|---|
-| 3.10 | 991 tests, OK |
-| 3.13 | 991 tests, OK |
-| 3.14.1 | 991 tests, OK |
+| 3.10 | 1031 tests, OK |
+| 3.13 | 1031 tests, OK |
+| 3.14.1 | 1031 tests, OK |
 
 Python 3.11 and 3.12 are not installed locally, but CI covers them.
 
@@ -111,13 +111,16 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_reserved_words` | 6 | keyword-name diagnostics |
 | `tests.test_string_builtins` | 19 | `upper`, `lower`, `contains`, `split` |
 | `tests.test_string_slices` | 7 | string slicing |
+| `tests.test_struct_codegen` | 4 | struct bytecode emission |
+| `tests.test_struct_values` | 10 | struct runtime value and formatting |
+| `tests.test_structs` | 26 | struct lexing, parsing, checking, and execution |
 | `tests.test_suite_layout` | 1 | no test classes after `unittest.main()` |
 | `tests.test_type_checker` | 183 | types, inference, semantic errors |
 | `tests.test_value_cycles` | 5 | cyclic value formatting |
 | `tests.test_values` | 6 | value formatting |
 | `tests.test_vm` | 140 | VM semantics and diagnostics |
 
-**Total: 991 tests.**
+**Total: 1031 tests.**
 
 The suite layout is guarded: duplicate test classes that used to appear after
 `unittest.main()` were removed, and `tests.test_suite_layout` prevents them
@@ -142,6 +145,7 @@ from returning.
 - duplicate bindings and duplicate map keys
 - empty-map refinement and scalar key enforcement
 - reserved built-in names
+- struct registration, field validation, mutability, and error codes
 
 ### 4.3 Interpreter and VM
 
@@ -151,6 +155,7 @@ from returning.
 - numeric edge cases, Float coercion, CSV and file I/O
 - host-exception boundary and index error spans
 - both checked-in examples run on the interpreter and match the VM
+- struct construction, field reads, field writes, and nested paths match across engines
 
 Parity is covered by `tests/test_engine_parity.py` and feature-specific paired
 tests. `tests/test_engine_parity_table.py` adds a reusable `run_both_engines()`
@@ -178,7 +183,7 @@ python -m coverage report -m
 python -m coverage report --fail-under=90
 ```
 
-The run executed all 991 tests successfully. Statement coverage by module:
+The run executed all 1031 tests successfully. Statement coverage by module:
 
 | Module | Stmts | Miss | Cover |
 |---|---:|---:|---:|
@@ -186,12 +191,12 @@ The run executed all 991 tests successfully. Statement coverage by module:
 | `compiler/ast/__init__.py` | 0 | 0 | 100% |
 | `compiler/ast/nodes.py` | 159 | 0 | 100% |
 | `compiler/bytecode/__init__.py` | 0 | 0 | 100% |
-| `compiler/bytecode/instructions.py` | 75 | 0 | 100% |
+| `compiler/bytecode/instructions.py` | 78 | 0 | 100% |
 | `compiler/bytecode/program.py` | 24 | 0 | 100% |
 | `compiler/codegen/__init__.py` | 0 | 0 | 100% |
-| `compiler/codegen/compiler.py` | 448 | 31 | 93% |
+| `compiler/codegen/compiler.py` | 479 | 32 | 93% |
 | `compiler/csv_schema.py` | 41 | 1 | 98% |
-| `compiler/diagnostics.py` | 108 | 0 | 100% |
+| `compiler/diagnostics.py` | 119 | 0 | 100% |
 | `compiler/hir/__init__.py` | 0 | 0 | 100% |
 | `compiler/hir/lower.py` | 116 | 4 | 97% |
 | `compiler/hir/nodes.py` | 129 | 0 | 100% |
@@ -199,19 +204,19 @@ The run executed all 991 tests successfully. Statement coverage by module:
 | `compiler/lexer/lexer.py` | 195 | 7 | 96% |
 | `compiler/lexer/tokens.py` | 62 | 0 | 100% |
 | `compiler/parser/__init__.py` | 0 | 0 | 100% |
-| `compiler/parser/parser.py` | 493 | 23 | 95% |
+| `compiler/parser/parser.py` | 540 | 23 | 96% |
 | `compiler/semantic/__init__.py` | 2 | 0 | 100% |
-| `compiler/semantic/checker.py` | 853 | 54 | 94% |
+| `compiler/semantic/checker.py` | 926 | 60 | 94% |
 | `runtime/__init__.py` | 0 | 0 | 100% |
 | `runtime/csv.py` | 171 | 2 | 99% |
 | `runtime/files.py` | 18 | 3 | 83% |
-| `runtime/interpreter.py` | 571 | 47 | 92% |
-| `runtime/values.py` | 116 | 13 | 89% |
-| `runtime/vm.py` | 569 | 63 | 89% |
+| `runtime/interpreter.py` | 613 | 52 | 92% |
+| `runtime/values.py` | 148 | 13 | 91% |
+| `runtime/vm.py` | 595 | 65 | 89% |
 | `swarna/__init__.py` | 2 | 0 | 100% |
 | `swarna/__main__.py` | 243 | 55 | 77% |
 
-**Total: 4,395 statements, 303 missed, 93% statement coverage.**
+**Total: 4,684 statements, 317 missed, 93% statement coverage.**
 
 This exceeds the blueprint's 85% core coverage target. The lowest-covered
 modules are the CLI entry point (`swarna/__main__.py`, 77%), the VM (89%), and
@@ -262,7 +267,7 @@ What it does **not** yet enforce from blueprint §10.7:
 ## 7. Baseline conclusion
 
 The current suite is a strong regression baseline for the implemented language:
-991 tests, all passing locally and across the declared CI matrix. The highest
+1031 tests, all passing locally and across the declared CI matrix. The highest
 value next testing work is not more feature tests, but **test infrastructure**:
 structured diagnostic assertions, golden fixtures, property-based tests, and
 lint/type checks. The parity harness and the 90% coverage gate are in place.

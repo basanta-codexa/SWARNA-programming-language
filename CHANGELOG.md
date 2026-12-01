@@ -7,6 +7,23 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added
+- Struct declarations (`struct Name { field: Type, ... }`), construction (`Name { field: value, ... }`), field access, and field assignment, with nominal types, `let`/`const` mutability rules, and identical interpreter and VM behavior.
+- Nested struct field reads and writes with value semantics.
+- `StructValue` runtime representation with ordered fields and `<cycle>` formatting.
+- `STRUCT_NEW`, `STRUCT_GET`, and `STRUCT_SET` bytecode opcodes.
+- Stable diagnostic codes `E0203`–`E0210` for struct errors.
+- A typed HIR node vocabulary and AST-to-HIR lowering for all currently supported constructs, with both example programs verified through it. HIR is analysis-only; no backend consumes it yet.
+- Architecture decision records for the CLI grammar, typed HIR, and struct semantics under `docs/decisions/`.
+
+### Changed
+- `struct` is now a reserved keyword and can no longer be used as a binding, function, or parameter name.
+- Coverage is enforced in CI with a 90% statement-coverage floor; current coverage is 93%.
+
+### Migration Notes
+- If you used `struct` as an identifier, rename it. Construction braces are recognized only for names declared as structs, so existing block syntax such as `for x in xs { ... }` is unchanged.
+- Struct field writes replace the binding's value rather than mutating a shared object, so code that expected reference semantics should keep and reassign the updated struct.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added

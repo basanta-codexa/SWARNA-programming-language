@@ -1,6 +1,6 @@
 # ADR 0003: Struct feature specification
 
-**Status:** Proposed (specification only; no implementation)
+**Status:** Accepted; implemented at `b7c7bf3`
 
 **Date:** 2026-11-30
 
@@ -90,19 +90,24 @@ feature specification and confirmation of current support before implementation.
 
 ## Verification
 
-Implementation must pass these before the feature is considered done:
+Verified at `b7c7bf3`:
 
 ```bash
 python -m unittest discover -s tests
+# Ran 1031 tests ... OK
+
 python -m unittest tests.test_engine_parity_table
-python -m swarna --run 'struct P { x: Int } print(P { x: 1 }.x)'
+# includes struct construction, field assignment, and nested path cases
 ```
 
-Acceptance tests required by blueprint §4.2: valid declaration and
-construction, missing field, unknown field, duplicate field, wrong field type,
-nested struct, field access, mutability enforcement, and identical interpreter
-and VM behavior. Each test must assert structured diagnostic codes where a
-diagnostic is expected.
+Acceptance tests required by blueprint §4.2 are covered in `tests/test_structs.py`,
+`tests/test_struct_values.py`, and `tests/test_struct_codegen.py`: valid
+declaration and construction, missing field, unknown field, duplicate field,
+wrong field type, nested struct, field access, mutability enforcement, and
+identical interpreter and VM behavior. Struct diagnostics assert stable codes.
+The unknown-struct code `E0203` is defensive: the parser only recognizes
+construction for names already declared as structs, so an undeclared name fails
+earlier as a syntax error. HIR struct nodes and methods remain out of scope.
 
 ## References
 

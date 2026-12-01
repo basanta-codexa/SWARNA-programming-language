@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `1909ee8`.
+**Status:** verified snapshot at commit `b7c7bf3`.
 
 **Method:** source inspection, test runs, CI records, and command-line checks.
 
@@ -42,7 +42,7 @@ future 1.0 features are marked deferred rather than treated as defects.
 | D16 | Medium | Robustness | No parser nesting/input-size limits; VM has call-depth but no instruction/memory limits | parser recursion and VM dispatch are unbounded by policy; CPython recursion eventually raises `RecursionError` | Define configurable limits as a reliability feature, not a security sandbox |
 | D17 | Low | Runtime | `format_value` handles cycles but deep acyclic nesting can still hit Python recursion limits | `runtime/values.py` uses recursive formatting with a cycle set only | Add depth guard with a clear diagnostic if it becomes user-visible |
 | D18 | Low | Examples | RESOLVED — two realistic examples now covered | `9f42b0b`; `examples/language_tour.sw` plus `team_averages.sw`; 4 tests in `tests/test_examples.py` | Extend the tour when new language features land |
-| D19 | Deferred | Language | No structs, enums, traits, generics, modules, closures, optional types, or `Result` | absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 5–11 with ADRs; do not implement prematurely |
+| D19 | Deferred | Language | Structs implemented; enums, traits, generics, modules, closures, optional types, and `Result` still absent | `eaf3638`–`b7c7bf3` delivered structs end to end; remaining constructs absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 6–11 with ADRs; do not implement prematurely |
 | D20 | Deferred | VM | No GC, optimizer, debugger, formatter, linter, or LSP | absent; blueprint §6–§9 proposes them | Gate behind correctness, benchmarks, and explicit ADRs |
 
 ## 3. Detailed notes on high-severity items
@@ -109,6 +109,7 @@ without new evidence:
 - language-tour example added and tested in both engines (`9f42b0b`)
 - structured diagnostic codes, severity, and labels with unchanged CLI output (`7847591`, `1fdeaf3`, `5b91f7b`)
 - typed HIR phase 1: ADR 0002 and full AST lowering verified on both examples (`4a96764`–`1909ee8`)
+- structs end to end: spec, parser, checker, runtime, both engines, parity (`d407d69`–`b7c7bf3`)
 
 ## 5. Prioritized next steps
 
@@ -124,6 +125,7 @@ Before calling the project portfolio-ready:
 8. Bump the package version to `0.2.0` to match the changelog section — done after `5eff6db`.
 9. Add structured diagnostic codes, severity, and labels — done at `5b91f7b` (Task 3).
 10. Design and implement typed HIR phase 1 — done at `1909ee8` (Task 4); backend migration needs a new ADR.
+11. Specify and implement structs — done at `b7c7bf3` (Task 5); struct HIR nodes and methods remain deferred.
 
 Longer-term blueprint work (HIR, verifier, structs, enums, modules, tooling,
 GC) should start only after these smaller items are complete.

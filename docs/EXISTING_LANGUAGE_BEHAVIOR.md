@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27  
 **Status:** descriptive baseline, not a proposed design.  
-**Source of truth:** current source, tests, and CLI behavior at commit `5b91f7b`.
+**Source of truth:** current source, tests, and CLI behavior at commit `b7c7bf3`.
 
 This document records what SWARNA does today. It is the compatibility baseline
 for Task 1 of `SWARNA_1.0_Production_Engineering_Blueprint.md`. Future changes
@@ -17,7 +17,7 @@ python --version
 # Python 3.14.1
 
 python -m unittest discover -s tests
-# Ran 961 tests ... OK
+# Ran 1031 tests ... OK
 
 python -m swarna --version
 # swarna 0.2.0
@@ -64,8 +64,8 @@ let _hidden = true
 
 Reserved keywords include `let`, `const`, `true`, `false`, `if`, `else`,
 `elif`, `while`, `for`, `in`, `break`, `continue`, `return`, `throw`, `try`,
-`catch`, `fn`, `and`, `or`, and `not`. They cannot be used as binding or
-function names.
+`catch`, `fn`, `struct`, `and`, `or`, and `not`. They cannot be used as binding
+or function names.
 
 ### 3.3 Comments
 
@@ -94,6 +94,7 @@ Supported types:
 | `Unit` | Written `()`; result of some expressions and statements |
 | `List[T]` | Homogeneous ordered list |
 | `Map[K, V]` | Homogeneous map with scalar keys |
+| `Name` | Nominal struct type declared with `struct Name { ... }` |
 
 `Unknown` is an internal inference type. It suppresses cascading errors but is
 not directly annotatable as a user-facing type.
@@ -264,6 +265,31 @@ Strings are immutable. They support indexing and slicing but not element
 assignment. Empty slices and negative indices are allowed. Out-of-range single
 index access is a runtime diagnostic.
 
+### 8.4 Structs
+
+Structs are nominal record types declared at the top level:
+
+```swarna
+struct Point { x: Int, y: Float }
+let p = Point { x: 1, y: 2.0 }
+print(p.x)
+p.x = 9
+```
+
+- Declarations list fields as `name: Type`; duplicate declarations and
+  duplicate fields are errors.
+- Construction must provide exactly the declared fields, with matching types.
+  Missing, unknown, duplicate, or wrongly typed fields are semantic errors.
+- Field access uses `value.field`; nested access such as `o.inner.v` is
+  supported. Nested field assignment is supported as well.
+- Structs bound with `let` allow field writes; `const` structs do not. Field
+  writes use value semantics: the binding receives a copy with the new field.
+- Struct values print as `Point { x: 1, y: 2.0 }`, and self-references print as
+  `<cycle>`.
+- Structs have no inheritance, methods, traits, or object identity.
+- Both the interpreter and the VM run struct programs with identical output
+  and final environments.
+
 ## 9. Built-ins
 
 Current built-ins:
@@ -330,8 +356,10 @@ Diagnostic errors include:
 - zero or more secondary `labels`, each with its own span and message
 
 Codes are stable strings: `E0001` unclassified, `E0201` undefined name,
-`E0202` type mismatch, `E0301` syntax, `E0302` semantic, `E0401` runtime, and
-`E0402` division by zero. They are derived from the raise-site category first,
+`E0202` type mismatch, `E0301` syntax, `E0302` semantic, `E0401` runtime,
+`E0402` division by zero, and `E0203`–`E0210` for struct errors (unknown or
+duplicate struct/field, missing field, wrong field type, not-a-struct, and
+const field assignment). They are derived from the raise-site category first,
 then from the error class. Codes, severity, and labels are structured data only:
 the CLI still renders errors without showing codes or labels.
 
@@ -376,10 +404,10 @@ without an ADR:
 
 ## 14. Known limitations
 
-Not implemented: structs, enums, pattern matching, traits, generics, modules,
-imports, package management, first-class functions, closures, optional types,
-sets, tuples, user-defined types, `Result`, bytecode verifier, formatter,
-linter, debugger, LSP, and custom garbage collection.
+Not implemented: enums, pattern matching, traits, generics, modules, imports,
+package management, first-class functions, closures, optional types, sets,
+tuples, user-defined types beyond structs, `Result`, bytecode verifier,
+formatter, linter, debugger, LSP, and custom garbage collection.
 
 This document intentionally does not describe those proposed features. See
 the production blueprint for future direction.
