@@ -24,8 +24,11 @@ from runtime.values import (
     format_value,
     last_value,
     slice_value,
+    struct_get,
+    struct_with_field,
     sum_value,
     value_type_name,
+    StructValue,
 )
 
 
@@ -78,6 +81,24 @@ class VM:
                 hint="The bytecode compiler produced an invalid stack operation.",
             )
         return self.stack.pop()
+
+    @staticmethod
+    def _set_struct_path(
+        struct: Value,
+        path: tuple[str, ...],
+        value: Value,
+        span=None,
+    ) -> StructValue:
+        """Return a copy of a struct with a nested field replaced."""
+
+        def rebuild(current: Value, index: int) -> StructValue:
+            name = path[index]
+            if index == len(path) - 1:
+                return struct_with_field(current, name, value, span)
+            nested = struct_get(current, name, span)
+            return struct_with_field(current, name, rebuild(nested, index + 1), span)
+
+        return rebuild(struct, 0)
 
     def _restore_for_frame(self, frame: ForFrame) -> None:
         if frame.had_previous:
@@ -507,6 +528,36 @@ class VM:
                             ins.span,
                             hint="Use a scalar key.",
                         ) from None
+                elif ins.op == Op.STRUCT_NEW:
+                    name, field_names = ins.arg
+                    values = [self._pop(ins) for _ in field_names]
+                    values.reverse()
+                    self.stack.append(
+                        StructValue(name, dict(zip(field_names, values)))
+                    )
+                elif ins.op == Op.STRUCT_GET:
+                    struct = self._pop(ins)
+                    self.stack.append(struct_get(struct, ins.arg, ins.span))
+                elif ins.op == Op.STRUCT_SET:
+                    value = self._pop(ins)
+                    root_value = self._pop(ins)
+                    name, path = ins.arg
+                    if name not in self.env:
+                        raise SwarnaNameError(
+                            f"Undefined name '{name}'",
+                            ins.span,
+                            hint="Declare the struct binding first.",
+                            category="undefined-name",
+                        )
+                    if name in self.constant:
+                        raise SwarnaRuntimeError(
+                            f"Cannot assign to field of const binding '{name}'",
+                            ins.span,
+                            hint="Change the binding to `let` if the field needs to change.",
+                        )
+                    self.env[name] = self._set_struct_path(
+                        root_value, path, value, ins.span
+                    )
                 elif ins.op == Op.MAP_GET:
                     default = self._pop(ins)
                     key = self._pop(ins)

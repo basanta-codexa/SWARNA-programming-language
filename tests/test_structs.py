@@ -16,7 +16,7 @@ from compiler.diagnostics import (
     SwarnaSyntaxError,
 )
 from compiler.semantic.checker import TypeChecker
-from swarna.__main__ import run_source
+from swarna.__main__ import run_source, run_vm_source
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
 from compiler.parser.parser import Parser
@@ -193,6 +193,12 @@ class TestStructExecution(unittest.TestCase):
             "print(o.inner.v) o.inner.v = 5 print(o.inner.v)"
         )
         self.assertEqual(output, "1\n5")
+
+    def test_vm_runs_struct_program(self):
+        output = run_vm_source(
+            "struct Point { x: Int } let p = Point { x: 1 } print(p.x) print(p)"
+        )
+        self.assertEqual(output, "1\nPoint { x: 1 }")
 
     def test_struct_field_in_arithmetic(self):
         output = run_source(

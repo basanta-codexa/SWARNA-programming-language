@@ -80,6 +80,19 @@ CASES: dict[str, str] = {
     "while_break": (
         "let i = 0 while true { i = i + 1 if i == 3 { break } } print(i)"
     ),
+    "struct_construction": (
+        "struct Point { x: Int, y: Float } "
+        "let p = Point { x: 1, y: 2.0 } print(p.x) print(p.y) print(p)"
+    ),
+    "struct_field_assignment": (
+        "struct Point { x: Int } let p = Point { x: 1 } "
+        "p.x = 9 print(p.x) print(p)"
+    ),
+    "struct_nested_field_assignment": (
+        "struct Inner { v: Int } struct Outer { inner: Inner } "
+        "let o = Outer { inner: Inner { v: 1 } } "
+        "print(o.inner.v) o.inner.v = 5 print(o.inner.v) print(o)"
+    ),
 }
 
 
