@@ -133,7 +133,58 @@ class FieldAssignment:
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Expression = IntegerLiteral | FloatLiteral | StringLiteral | BoolLiteral | UnitLiteral | BinaryExpression | IfExpression | BlockExpression | CallExpression | ListLiteral | IndexExpression | MapLiteral | Identifier | UnaryExpression | StructConstruction | FieldAccess
+@dataclass(frozen=True)
+class Variant:
+    name: Identifier
+    payload: TypeAnnotation | None
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class EnumDeclaration:
+    name: Identifier
+    variants: list[Variant]
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class VariantConstruction:
+    enum_name: Identifier
+    variant_name: Identifier
+    value: Expression | None
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class VariantPattern:
+    variant_name: Identifier
+    binding: Identifier | None
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class WildcardPattern:
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+Pattern = VariantPattern | WildcardPattern
+
+
+@dataclass(frozen=True)
+class MatchArm:
+    pattern: Pattern
+    value: Expression
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class MatchExpression:
+    subject: Expression
+    arms: list[MatchArm]
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+Expression = IntegerLiteral | FloatLiteral | StringLiteral | BoolLiteral | UnitLiteral | BinaryExpression | IfExpression | BlockExpression | CallExpression | ListLiteral | IndexExpression | MapLiteral | Identifier | UnaryExpression | StructConstruction | FieldAccess | VariantConstruction | MatchExpression
 
 
 @dataclass(frozen=True)
@@ -250,7 +301,7 @@ class FunctionDeclaration:
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration
+Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration | EnumDeclaration
 
 
 @dataclass(frozen=True)

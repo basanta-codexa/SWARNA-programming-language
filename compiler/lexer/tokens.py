@@ -23,6 +23,8 @@ class TokenType(Enum):
     KEYWORD_CATCH = auto()
     KEYWORD_FN = auto()
     KEYWORD_STRUCT = auto()
+    KEYWORD_ENUM = auto()
+    KEYWORD_MATCH = auto()
     KEYWORD_AND = auto()
     KEYWORD_OR = auto()
     KEYWORD_NOT = auto()
@@ -57,6 +59,7 @@ class TokenType(Enum):
     COMMA = auto()
     DOT = auto()
     ARROW = auto()
+    FATARROW = auto()
     EOF = auto()
 
 

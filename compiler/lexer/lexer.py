@@ -156,6 +156,10 @@ class Lexer:
                 return Token(TokenType.KEYWORD_FN, value, line, column)
             if value == "struct":
                 return Token(TokenType.KEYWORD_STRUCT, value, line, column)
+            if value == "enum":
+                return Token(TokenType.KEYWORD_ENUM, value, line, column)
+            if value == "match":
+                return Token(TokenType.KEYWORD_MATCH, value, line, column)
             if value == "and":
                 return Token(TokenType.KEYWORD_AND, value, line, column)
             if value == "or":
@@ -179,6 +183,9 @@ class Lexer:
             if self.current_char == "=":
                 self.advance()
                 return Token(TokenType.EQEQ, "==", line, column)
+            if self.current_char == ">":
+                self.advance()
+                return Token(TokenType.FATARROW, "=>", line, column)
             return Token(TokenType.EQUAL, "=", line, column)
         if ch == "!":
             self.advance()

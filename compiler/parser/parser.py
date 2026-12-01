@@ -1,4 +1,4 @@
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
+from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
@@ -21,6 +21,7 @@ class Parser:
         self.lexer = lexer
         self.current = self.lexer.next_token()
         self.struct_names: set[str] = set()
+        self.enum_names: set[str] = set()
 
     def _save(self):
         return (
@@ -100,6 +101,8 @@ class Parser:
             return self.parse_function_declaration()
         if self.current.type == TokenType.KEYWORD_STRUCT:
             return self.parse_struct_declaration()
+        if self.current.type == TokenType.KEYWORD_ENUM:
+            return self.parse_enum_declaration()
         if self.current.type == TokenType.IDENTIFIER and self.current.value == "print":
             return self.parse_print_statement()
         if self.current.type == TokenType.IDENTIFIER:
@@ -107,7 +110,7 @@ class Parser:
         raise SwarnaSyntaxError(
             "Expected statement",
             self.current.span,
-            hint="Expected `let`, `const`, `fn`, `if`, `while`, `for`, `break`, `continue`, `return`, `throw`, `try`, `print`, an assignment, or a function call.",
+            hint="Expected `let`, `const`, `fn`, `struct`, `enum`, `if`, `while`, `for`, `break`, `continue`, `return`, `throw`, `try`, `print`, an assignment, or a function call.",
         )
 
     def parse_assignment_or_expression_statement(
@@ -281,6 +284,144 @@ class Parser:
             hint="Close the struct construction with `}`.",
         )
         return StructConstruction(name=name, fields=fields, span=name.span)
+
+    def parse_enum_declaration(self) -> EnumDeclaration:
+        keyword = self.current
+        self._advance()
+        name_token = self.current
+        name_value = self._expect_identifier(
+            "an enum name",
+            "Expected enum name after 'enum'",
+            "Enum declarations use `enum Name { ... }`.",
+        )
+        name = Identifier(name_value, span=name_token.span)
+        self.enum_names.add(name_value)
+        self._expect(
+            TokenType.LBRACE,
+            "Expected '{' after enum name",
+            hint="Enum declarations use `enum Name { Variant, ... }`.",
+        )
+        variants: list[Variant] = []
+        while self.current.type not in (TokenType.RBRACE, TokenType.EOF):
+            variant_token = self.current
+            variant_name = self._expect_identifier(
+                "a variant name",
+                "Expected variant name",
+                "Write variants as `Name` or `Name(Type)`.",
+            )
+            payload: TypeAnnotation | None = None
+            if self.current.type == TokenType.LPAREN:
+                self._advance()
+                payload = self.parse_type_annotation()
+                self._expect(
+                    TokenType.RPAREN,
+                    "Expected ')' after variant payload type",
+                    hint="Variant payloads use `Variant(Type)`.",
+                )
+            variants.append(
+                Variant(
+                    name=Identifier(variant_name, span=variant_token.span),
+                    payload=payload,
+                    span=variant_token.span,
+                )
+            )
+            if self.current.type == TokenType.COMMA:
+                self._advance()
+        self._expect(
+            TokenType.RBRACE,
+            "Expected '}' after enum variants",
+            hint="Close the enum declaration with `}`.",
+        )
+        return EnumDeclaration(name=name, variants=variants, span=keyword.span)
+
+    def parse_variant_construction(self, enum_name: Identifier) -> VariantConstruction:
+        self._expect(
+            TokenType.DOT,
+            "Expected '.' after enum name",
+            hint="Construct a variant as `Enum.Variant` or `Enum.Variant(value)`.",
+        )
+        variant_token = self.current
+        variant_name = self._expect_identifier(
+            "a variant name",
+            "Expected variant name after '.'",
+            "Write variants as `Enum.Variant` or `Enum.Variant(value)`.",
+        )
+        value: Expression | None = None
+        if self.current.type == TokenType.LPAREN:
+            self._advance()
+            value = self.parse_expression()
+            self._expect(
+                TokenType.RPAREN,
+                "Expected ')' after variant payload",
+                hint="Close the variant payload with `)`.",
+            )
+        return VariantConstruction(
+            enum_name=enum_name,
+            variant_name=Identifier(variant_name, span=variant_token.span),
+            value=value,
+            span=enum_name.span,
+        )
+
+    def parse_match_expression(self) -> MatchExpression:
+        keyword = self.current
+        self._advance()
+        subject = self.parse_expression()
+        self._expect(
+            TokenType.LBRACE,
+            "Expected '{' after match subject",
+            hint="Match expressions use `match value { Pattern => expr, ... }`.",
+        )
+        arms: list[MatchArm] = []
+        while self.current.type not in (TokenType.RBRACE, TokenType.EOF):
+            arm_span = self.current.span
+            pattern = self.parse_pattern()
+            self._expect(
+                TokenType.FATARROW,
+                "Expected '=>' after match pattern",
+                hint="Match arms use `Pattern => expression`.",
+            )
+            value = self.parse_expression()
+            arms.append(MatchArm(pattern=pattern, value=value, span=arm_span))
+            if self.current.type == TokenType.COMMA:
+                self._advance()
+        self._expect(
+            TokenType.RBRACE,
+            "Expected '}' after match arms",
+            hint="Close the match expression with `}`.",
+        )
+        return MatchExpression(subject=subject, arms=arms, span=keyword.span)
+
+    def parse_pattern(self) -> VariantPattern | WildcardPattern:
+        if self.current.type == TokenType.IDENTIFIER and self.current.value == "_":
+            token = self.current
+            self._advance()
+            return WildcardPattern(span=token.span)
+        token = self.current
+        variant_name = self._expect_identifier(
+            "a match pattern",
+            "Expected match pattern",
+            "Use a variant name, `Variant(binding)`, or `_`.",
+        )
+        binding: Identifier | None = None
+        if self.current.type == TokenType.LPAREN:
+            self._advance()
+            bind_token = self.current
+            bind_name = self._expect_identifier(
+                "a pattern binding",
+                "Expected binding name in variant pattern",
+                "Write payload patterns as `Variant(name)`.",
+            )
+            binding = Identifier(bind_name, span=bind_token.span)
+            self._expect(
+                TokenType.RPAREN,
+                "Expected ')' after pattern binding",
+                hint="Close the payload pattern with `)`.",
+            )
+        return VariantPattern(
+            variant_name=Identifier(variant_name, span=token.span),
+            binding=binding,
+            span=token.span,
+        )
 
     def parse_field_access(self, object: Expression) -> FieldAccess:
         dot = self.current
@@ -768,6 +909,8 @@ class Parser:
             return BoolLiteral(False, span=token.span)
         if self.current.type == TokenType.KEYWORD_IF:
             return self.parse_if_expression()
+        if self.current.type == TokenType.KEYWORD_MATCH:
+            return self.parse_match_expression()
         if self.current.type == TokenType.LBRACKET:
             return self.parse_list_literal()
         if self.current.type == TokenType.LBRACE:
@@ -783,6 +926,11 @@ class Parser:
                 and token.value in self.struct_names
             ):
                 return self.parse_struct_construction(callee)
+            if (
+                self.current.type == TokenType.DOT
+                and token.value in self.enum_names
+            ):
+                return self.parse_variant_construction(callee)
             return callee
         if self.current.type == TokenType.LPAREN:
             lparen = self.current
