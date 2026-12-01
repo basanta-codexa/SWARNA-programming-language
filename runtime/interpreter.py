@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable
 
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, Expression, ExpressionStatement, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
+from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
 from runtime.csv import read_csv_data
@@ -26,6 +26,9 @@ from runtime.values import (
     value_type_name,
     MAP_MUTATION_HINT,
     MAP_MUTATION_MESSAGE,
+    StructValue,
+    struct_get,
+    struct_with_field,
 )
 
 
@@ -131,6 +134,38 @@ class Interpreter:
         return output
 
     def eval_statement(self, stmt: Statement) -> None:
+        if isinstance(stmt, StructDeclaration):
+            return
+        if isinstance(stmt, FieldAssignment):
+            root = self._field_root(stmt.target)
+            if root is None:
+                raise SwarnaTypeError(
+                    "Field assignment must target a name",
+                    stmt.target.span,
+                    hint="Assign through a variable, as in `p.field = value`.",
+                )
+            name = root.name
+            if name not in self.env:
+                raise SwarnaNameError(
+                    f"Undefined name '{name}'",
+                    root.span,
+                    hint="Declare the struct binding first.",
+                    category="undefined-name",
+                )
+            if self.constant.get(name, False):
+                raise SwarnaRuntimeError(
+                    f"Cannot assign to field of const binding '{name}'",
+                    stmt.target.span,
+                    hint="Change the binding to `let` if the field needs to change.",
+                )
+            updated = self._update_struct_field(
+                self.env[name],
+                stmt.target,
+                self.eval_expression(stmt.value),
+                stmt.target.span,
+            )
+            self.env[name] = coerce_to_annotation(updated, self.annotations.get(name))
+            return
         if isinstance(stmt, FunctionDeclaration):
             raise SwarnaRuntimeError(
                 "Function declarations are only allowed at the top level",
@@ -348,6 +383,44 @@ class Interpreter:
             stmt.span,
             hint="This statement is not supported by the interpreter yet.",
         )
+
+    @staticmethod
+    def _field_root(target: FieldAccess) -> Identifier | None:
+        node: Expression = target.object
+        while isinstance(node, FieldAccess):
+            node = node.object
+        if isinstance(node, Identifier):
+            return node
+        return None
+
+    def _update_struct_field(
+        self,
+        current: Value,
+        target: FieldAccess,
+        value: Value,
+        span: SourceSpan | None,
+    ) -> StructValue:
+        path: list[str] = []
+        node: Expression = target
+        while isinstance(node, FieldAccess):
+            path.append(node.name.name)
+            node = node.object
+        path.reverse()
+        if not path or not isinstance(node, Identifier):
+            raise SwarnaTypeError(
+                "Field assignment must target a name",
+                span,
+                hint="Assign through a variable, as in `p.field = value`.",
+            )
+
+        def rebuild(struct: Value, index: int) -> StructValue:
+            name = path[index]
+            if index == len(path) - 1:
+                return struct_with_field(struct, name, value, span)
+            nested = struct_get(struct, name, span)
+            return struct_with_field(struct, name, rebuild(nested, index + 1), span)
+
+        return rebuild(current, 0)
 
     @staticmethod
     def _index_root(target: IndexExpression) -> Identifier | None:
@@ -789,6 +862,18 @@ class Interpreter:
                     ) from None
                 result[key] = self.eval_expression(value_expr)
             return result
+        if isinstance(expr, StructConstruction):
+            return StructValue(
+                expr.name.name,
+                {
+                    field.name: self.eval_expression(value)
+                    for field, value in expr.fields
+                },
+            )
+        if isinstance(expr, FieldAccess):
+            return struct_get(
+                self.eval_expression(expr.object), expr.name.name, expr.span
+            )
         if isinstance(expr, IndexExpression):
             collection = self.eval_expression(expr.collection)
             if expr.is_slice:

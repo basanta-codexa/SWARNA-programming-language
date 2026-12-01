@@ -16,6 +16,7 @@ from compiler.diagnostics import (
     SwarnaSyntaxError,
 )
 from compiler.semantic.checker import TypeChecker
+from swarna.__main__ import run_source
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
 from compiler.parser.parser import Parser
@@ -169,6 +170,36 @@ class TestStructChecking(unittest.TestCase):
             "struct Point { x: Int } const p = Point { x: 1 } p.x = 2",
             DiagnosticCode.CONST_FIELD_ASSIGN,
         )
+
+
+class TestStructExecution(unittest.TestCase):
+    def test_construction_field_access_and_formatting(self):
+        output = run_source(
+            "struct Point { x: Int, y: Float } "
+            "let p = Point { x: 1, y: 2.0 } print(p.x) print(p.y) print(p)"
+        )
+        self.assertEqual(output, "1\n2.0\nPoint { x: 1, y: 2.0 }")
+
+    def test_field_assignment_updates_binding(self):
+        output = run_source(
+            "struct Point { x: Int } let p = Point { x: 1 } p.x = 9 print(p.x)"
+        )
+        self.assertEqual(output, "9")
+
+    def test_nested_field_read_and_write(self):
+        output = run_source(
+            "struct Inner { v: Int } struct Outer { inner: Inner } "
+            "let o = Outer { inner: Inner { v: 1 } } "
+            "print(o.inner.v) o.inner.v = 5 print(o.inner.v)"
+        )
+        self.assertEqual(output, "1\n5")
+
+    def test_struct_field_in_arithmetic(self):
+        output = run_source(
+            "struct Point { x: Int, y: Int } "
+            "let p = Point { x: 2, y: 3 } print(p.x + p.y)"
+        )
+        self.assertEqual(output, "5")
 
 
 if __name__ == "__main__":
