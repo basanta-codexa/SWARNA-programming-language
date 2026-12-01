@@ -28,8 +28,12 @@ from compiler.ast.nodes import (
     ThrowStatement,
     TryCatchStatement,
     ExpressionStatement,
+    FieldAccess,
+    FieldAssignment,
     Statement,
     StringLiteral,
+    StructConstruction,
+    StructDeclaration,
     UnaryExpression,
     UnitLiteral,
     WhileStatement,
@@ -145,6 +149,20 @@ class Compiler:
             if annotation is not None:
                 self.emit(Op.COERCE, annotation, stmt.span)
             self.emit(Op.STORE_NAME, stmt.name.name, stmt.name.span)
+            return
+        if isinstance(stmt, StructDeclaration):
+            return
+        if isinstance(stmt, FieldAssignment):
+            root = self._field_root(stmt.target)
+            path: list[str] = []
+            node: Expression = stmt.target
+            while isinstance(node, FieldAccess):
+                path.append(node.name.name)
+                node = node.object
+            path.reverse()
+            self.emit(Op.LOAD_NAME, root.name, stmt.target.span)
+            self.compile_expression(stmt.value)
+            self.emit(Op.STRUCT_SET, (root.name, tuple(path)), stmt.target.span)
             return
         if isinstance(stmt, IndexAssignmentStatement):
             self.compile_expression(stmt.target.collection)
@@ -285,6 +303,15 @@ class Compiler:
         raise NotImplementedError(f"Codegen not implemented for: {type(stmt).__name__}")
 
     @staticmethod
+    def _field_root(target: FieldAccess) -> Identifier:
+        node: Expression = target.object
+        while isinstance(node, FieldAccess):
+            node = node.object
+        if isinstance(node, Identifier):
+            return node
+        return Identifier("<expression>", span=target.span)
+
+    @staticmethod
     def _index_root(target: IndexExpression) -> Identifier:
         node: Expression = target.collection
         while isinstance(node, IndexExpression):
@@ -349,6 +376,19 @@ class Compiler:
                 self.compile_expression(key)
                 self.compile_expression(value)
             self.emit(Op.BUILD_MAP, len(expr.entries), expr.span)
+            return
+        if isinstance(expr, StructConstruction):
+            for _, value in expr.fields:
+                self.compile_expression(value)
+            self.emit(
+                Op.STRUCT_NEW,
+                (expr.name.name, tuple(field.name for field, _ in expr.fields)),
+                expr.span,
+            )
+            return
+        if isinstance(expr, FieldAccess):
+            self.compile_expression(expr.object)
+            self.emit(Op.STRUCT_GET, expr.name.name, expr.span)
             return
         if isinstance(expr, IndexExpression):
             self.compile_expression(expr.collection)
