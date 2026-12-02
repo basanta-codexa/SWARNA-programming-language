@@ -25,7 +25,16 @@ class StructValue:
     fields: dict[str, "Value"]
 
 
-Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue
+@dataclass(frozen=True)
+class EnumValue:
+    """A nominal enum variant with an optional payload."""
+
+    enum_name: str
+    variant: str
+    payload: "Value | None"
+
+
+Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue
 
 CYCLE_MARKER = "<cycle>"
 
@@ -177,6 +186,17 @@ def _require_struct(value: Value, span: SourceSpan | None) -> StructValue:
     return value
 
 
+def require_enum(value: Value, span: SourceSpan | None) -> EnumValue:
+    if not isinstance(value, EnumValue):
+        raise SwarnaTypeError(
+            f"Type '{value_type_name(value)}' is not an enum",
+            span,
+            hint="Match on a declared enum value.",
+            category="unknown-enum",
+        )
+    return value
+
+
 def struct_get(value: Value, field_name: str, span: SourceSpan | None) -> Value:
     struct = _require_struct(value, span)
     if field_name not in struct.fields:
@@ -224,6 +244,8 @@ def value_type_name(value: Value) -> str:
         return "Map"
     if isinstance(value, StructValue):
         return value.name
+    if isinstance(value, EnumValue):
+        return value.enum_name
     return type(value).__name__
 
 
@@ -267,6 +289,20 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
                 for name, item in value.fields.items()
             )
             return f"{value.name} {{ {body} }}"
+        finally:
+            _seen.discard(marker)
+    if isinstance(value, EnumValue):
+        if _seen is None:
+            _seen = set()
+        marker = id(value)
+        if marker in _seen:
+            return CYCLE_MARKER
+        _seen.add(marker)
+        try:
+            label = f"{value.enum_name}.{value.variant}"
+            if value.payload is None:
+                return label
+            return f"{label}({_format_item(value.payload, _seen)})"
         finally:
             _seen.discard(marker)
     if type(value) is int:

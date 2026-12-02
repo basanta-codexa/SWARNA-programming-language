@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable
 
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
+from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
 from runtime.csv import read_csv_data
@@ -26,7 +26,9 @@ from runtime.values import (
     value_type_name,
     MAP_MUTATION_HINT,
     MAP_MUTATION_MESSAGE,
+    EnumValue,
     StructValue,
+    require_enum,
     struct_get,
     struct_with_field,
 )
@@ -134,7 +136,7 @@ class Interpreter:
         return output
 
     def eval_statement(self, stmt: Statement) -> None:
-        if isinstance(stmt, StructDeclaration):
+        if isinstance(stmt, (StructDeclaration, EnumDeclaration)):
             return
         if isinstance(stmt, FieldAssignment):
             root = self._field_root(stmt.target)
@@ -818,6 +820,34 @@ class Interpreter:
             self.constant = saved_constant
             self.annotations = saved_annotations
 
+    def _eval_match(self, expr: MatchExpression) -> Value:
+        subject = require_enum(self.eval_expression(expr.subject), expr.subject.span)
+        for arm in expr.arms:
+            if isinstance(arm.pattern, WildcardPattern):
+                matched = True
+            else:
+                matched = arm.pattern.variant_name.name == subject.variant
+            if not matched:
+                continue
+            if (
+                isinstance(arm.pattern, VariantPattern)
+                and arm.pattern.binding is not None
+            ):
+                saved_env = self.env
+                self.env = dict(self.env)
+                try:
+                    self.env[arm.pattern.binding.name] = subject.payload
+                    return self.eval_expression(arm.value)
+                finally:
+                    self.env = saved_env
+            return self.eval_expression(arm.value)
+        raise SwarnaRuntimeError(
+            "No match arm handled this enum variant",
+            expr.span,
+            hint="Handle every variant or add a `_` arm.",
+            category="non-exhaustive-match",
+        )
+
     def eval_expression(self, expr: Expression) -> Value:
         value = self._eval_expression_impl(expr)
         annotation = self.inferred_types.get(id(expr))
@@ -874,6 +904,13 @@ class Interpreter:
             return struct_get(
                 self.eval_expression(expr.object), expr.name.name, expr.span
             )
+        if isinstance(expr, VariantConstruction):
+            payload = (
+                self.eval_expression(expr.value) if expr.value is not None else None
+            )
+            return EnumValue(expr.enum_name.name, expr.variant_name.name, payload)
+        if isinstance(expr, MatchExpression):
+            return self._eval_match(expr)
         if isinstance(expr, IndexExpression):
             collection = self.eval_expression(expr.collection)
             if expr.is_slice:
