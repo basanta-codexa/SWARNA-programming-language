@@ -28,7 +28,9 @@ from runtime.values import (
     struct_with_field,
     sum_value,
     value_type_name,
+    EnumValue,
     StructValue,
+    require_enum,
 )
 
 
@@ -36,6 +38,14 @@ from runtime.values import (
 class ForFrame:
     name: str
     iterator: Iterator[Value]
+    had_previous: bool
+    previous_value: Value | None
+    previous_constant: bool
+
+
+@dataclass
+class MatchFrame:
+    name: str
     had_previous: bool
     previous_value: Value | None
     previous_constant: bool
@@ -70,6 +80,7 @@ class VM:
         self.iterators: list[ForFrame] = []
         self.handlers: list[TryHandler] = []
         self.catch_scopes: list[CatchScope] = []
+        self.match_frames: list[MatchFrame] = []
         self.call_depth = 0
         self.max_call_depth = 200
 
@@ -115,6 +126,21 @@ class VM:
         while len(self.iterators) > depth:
             self._restore_for_frame(self.iterators.pop())
 
+    def _restore_match_frame(self, frame: MatchFrame) -> None:
+        if frame.had_previous:
+            self.env[frame.name] = frame.previous_value
+            if frame.previous_constant:
+                self.constant.add(frame.name)
+            else:
+                self.constant.discard(frame.name)
+        else:
+            self.env.pop(frame.name, None)
+            self.constant.discard(frame.name)
+
+    def _cleanup_match_frames(self, depth: int) -> None:
+        while len(self.match_frames) > depth:
+            self._restore_match_frame(self.match_frames.pop())
+
     def _binary(self, ins: Instruction, operation: Callable[[Any, Any], Any]) -> None:
         b = self._pop(ins)
         a = self._pop(ins)
@@ -140,11 +166,13 @@ class VM:
         self.iterators = []
         self.handlers = []
         self.catch_scopes = []
+        self.match_frames = []
         self.call_depth = 0
         try:
             self._execute(program.instructions, allow_return=False)
         finally:
             self._cleanup_iterators(0)
+            self._cleanup_match_frames(0)
             self.handlers = []
             self.catch_scopes = []
         return dict(self.env)
@@ -558,6 +586,47 @@ class VM:
                     self.env[name] = self._set_struct_path(
                         root_value, path, value, ins.span
                     )
+                elif ins.op == Op.ENUM_NEW:
+                    enum_name, variant, has_payload = ins.arg
+                    payload = self._pop(ins) if has_payload else None
+                    self.stack.append(EnumValue(enum_name, variant, payload))
+                elif ins.op == Op.ENUM_TAG:
+                    enum_value = require_enum(self._pop(ins), ins.span)
+                    self.stack.append(enum_value.variant)
+                elif ins.op == Op.ENUM_PAYLOAD:
+                    enum_value = require_enum(self._pop(ins), ins.span)
+                    self.stack.append(
+                        enum_value.payload if enum_value.payload is not None else UNIT
+                    )
+                elif ins.op == Op.ENUM_MATCH_FAIL:
+                    self._pop(ins)
+                    raise SwarnaRuntimeError(
+                        "No match arm handled this enum variant",
+                        ins.span,
+                        hint="Handle every variant or add a `_` arm.",
+                        category="non-exhaustive-match",
+                    )
+                elif ins.op == Op.BIND_NAME:
+                    value = self._pop(ins)
+                    name = ins.arg
+                    self.match_frames.append(
+                        MatchFrame(
+                            name=name,
+                            had_previous=name in self.env,
+                            previous_value=self.env.get(name),
+                            previous_constant=name in self.constant,
+                        )
+                    )
+                    self.env[name] = value
+                    self.constant.discard(name)
+                elif ins.op == Op.UNBIND_NAME:
+                    if not self.match_frames:
+                        raise SwarnaRuntimeError(
+                            "Stack underflow on UNBIND_NAME",
+                            ins.span,
+                            hint="The bytecode compiler produced an invalid stack operation.",
+                        )
+                    self._restore_match_frame(self.match_frames.pop())
                 elif ins.op == Op.MAP_GET:
                     default = self._pop(ins)
                     key = self._pop(ins)
@@ -971,6 +1040,7 @@ class VM:
             local_env[parameter] = value
             local_constant.discard(parameter)
         iterator_depth = len(self.iterators)
+        match_depth = len(self.match_frames)
         saved_handlers = self.handlers
         saved_catch_scopes = self.catch_scopes
         self.stack = []
@@ -993,6 +1063,7 @@ class VM:
             return result
         finally:
             self._cleanup_iterators(iterator_depth)
+            self._cleanup_match_frames(match_depth)
             self.handlers = saved_handlers
             self.catch_scopes = saved_catch_scopes
             self.call_depth -= 1

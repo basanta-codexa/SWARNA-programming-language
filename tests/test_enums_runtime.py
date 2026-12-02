@@ -2,7 +2,7 @@ import unittest
 
 from compiler.diagnostics import DiagnosticCode, SwarnaTypeError
 from runtime.values import EnumValue, format_value, require_enum, value_type_name
-from swarna.__main__ import run_source
+from swarna.__main__ import run_source, run_vm_source
 
 
 class TestEnumValues(unittest.TestCase):
@@ -99,6 +99,26 @@ class TestInterpreterEnums(unittest.TestCase):
 
     def test_match_result_type_widens_to_float(self):
         output = run_source(
+            "enum A { X, Y } let n: Float = match A.X { X => 1, Y => 2 } print(n)"
+        )
+        self.assertEqual(output, "1.0")
+
+
+class TestVmEnums(unittest.TestCase):
+    def test_vm_runs_unit_variant(self):
+        output = run_vm_source("enum Status { Ok } print(Status.Ok)")
+        self.assertEqual(output, "Status.Ok")
+
+    def test_vm_runs_payload_match(self):
+        output = run_vm_source(
+            "enum Status { Ok, Failed(String) } "
+            'let label = match Status.Failed("bad") { Ok => "fine", Failed(msg) => msg } '
+            "print(label)"
+        )
+        self.assertEqual(output, "bad")
+
+    def test_vm_float_coercion_for_match(self):
+        output = run_vm_source(
             "enum A { X, Y } let n: Float = match A.X { X => 1, Y => 2 } print(n)"
         )
         self.assertEqual(output, "1.0")

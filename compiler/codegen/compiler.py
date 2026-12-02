@@ -9,6 +9,7 @@ from compiler.ast.nodes import (
     BreakStatement,
     CallExpression,
     ContinueStatement,
+    EnumDeclaration,
     Expression,
     FloatLiteral,
     ForStatement,
@@ -22,6 +23,7 @@ from compiler.ast.nodes import (
     LetStatement,
     ListLiteral,
     MapLiteral,
+    MatchExpression,
     PrintStatement,
     Program,
     ReturnStatement,
@@ -36,7 +38,10 @@ from compiler.ast.nodes import (
     StructDeclaration,
     UnaryExpression,
     UnitLiteral,
+    VariantConstruction,
+    VariantPattern,
     WhileStatement,
+    WildcardPattern,
 )
 from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
@@ -150,7 +155,7 @@ class Compiler:
                 self.emit(Op.COERCE, annotation, stmt.span)
             self.emit(Op.STORE_NAME, stmt.name.name, stmt.name.span)
             return
-        if isinstance(stmt, StructDeclaration):
+        if isinstance(stmt, (StructDeclaration, EnumDeclaration)):
             return
         if isinstance(stmt, FieldAssignment):
             root = self._field_root(stmt.target)
@@ -329,9 +334,40 @@ class Compiler:
         annotation = self.inferred_types.get(id(expr))
         if annotation_has_float(annotation) and (
             annotation_is_float(annotation)
-            or isinstance(expr, (IfExpression, ListLiteral, MapLiteral))
+            or isinstance(expr, (IfExpression, ListLiteral, MapLiteral, MatchExpression))
         ):
             self.emit(Op.COERCE, annotation, expr.span)
+
+    def _compile_match(self, expr: MatchExpression) -> None:
+        self.compile_expression(expr.subject)
+        end_jumps: list[int] = []
+        for arm in expr.arms:
+            if isinstance(arm.pattern, VariantPattern):
+                self.emit(Op.DUP, span=arm.span)
+                self.emit(Op.ENUM_TAG, span=arm.span)
+                self.emit(Op.CONST, arm.pattern.variant_name.name, arm.pattern.span)
+                self.emit(Op.EQ, span=arm.span)
+                mismatch = self.emit(Op.JUMP_IF_FALSE, None, arm.span)
+                binding = arm.pattern.binding
+                if binding is not None:
+                    self.emit(Op.DUP, span=arm.span)
+                    self.emit(Op.ENUM_PAYLOAD, span=arm.span)
+                    self.emit(Op.BIND_NAME, binding.name, binding.span)
+                self.emit(Op.POP, span=arm.span)
+                self.compile_expression(arm.value)
+                if binding is not None:
+                    self.emit(Op.UNBIND_NAME, binding.name, binding.span)
+                end_jumps.append(self.emit(Op.JUMP, None, arm.span))
+                self.patch(mismatch, len(self.instructions))
+            else:
+                self.emit(Op.POP, span=arm.span)
+                self.compile_expression(arm.value)
+                end_jumps.append(self.emit(Op.JUMP, None, arm.span))
+                break
+        else:
+            self.emit(Op.ENUM_MATCH_FAIL, span=expr.span)
+        for jump in end_jumps:
+            self.patch(jump, len(self.instructions))
 
     def _compile_expression_impl(self, expr: Expression) -> None:
         if isinstance(expr, IntegerLiteral):
@@ -389,6 +425,18 @@ class Compiler:
         if isinstance(expr, FieldAccess):
             self.compile_expression(expr.object)
             self.emit(Op.STRUCT_GET, expr.name.name, expr.span)
+            return
+        if isinstance(expr, VariantConstruction):
+            if expr.value is not None:
+                self.compile_expression(expr.value)
+            self.emit(
+                Op.ENUM_NEW,
+                (expr.enum_name.name, expr.variant_name.name, expr.value is not None),
+                expr.span,
+            )
+            return
+        if isinstance(expr, MatchExpression):
+            self._compile_match(expr)
             return
         if isinstance(expr, IndexExpression):
             self.compile_expression(expr.collection)

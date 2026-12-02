@@ -1,6 +1,6 @@
 # ADR 0004: Enum and pattern-matching specification
 
-**Status:** Accepted; front end and checker implemented (runtime pending)
+**Status:** Accepted; implemented end to end (HIR nodes deferred)
 
 **Date:** 2026-12-01
 
@@ -52,8 +52,9 @@ specification before implementation.
 8. **Engines.** The interpreter gains enum declaration/variant evaluation and
    match dispatch. The VM gains `ENUM_NEW`, `ENUM_TAG`, and `ENUM_PAYLOAD`
    opcodes with documented stack effects; match arms compile to tag comparisons
-   and jumps. Both engines must pass the same acceptance tests and the generic
-   parity harness.
+   and jumps. `BIND_NAME`/`UNBIND_NAME` scope a payload binding to its arm, and
+   `ENUM_MATCH_FAIL` covers a defensive unhandled-variant path. Both engines must
+   pass the same acceptance tests and the generic parity harness.
 9. **HIR.** Add enum nodes under ADR 0002 only after the language feature works;
    HIR is not part of this feature's first implementation slice.
 10. **Out of scope.** Nested/literal/guarded patterns, generics, traits,
@@ -99,8 +100,10 @@ Acceptance tests required by blueprint §4.4: declaration and variant
 registration, payload validation, pattern binding, exhaustiveness, duplicate and
 unreachable branches, runtime representation, and identical interpreter and VM
 behavior. Each diagnostic test must assert a stable code. Checker coverage is in
-`tests/test_enums_checker.py`; runtime representation and engine parity are
-still pending.
+`tests/test_enums_checker.py`, values and interpreter behavior in
+`tests/test_enums_runtime.py`, bytecode emission in `tests/test_enum_codegen.py`,
+and interpreter/VM parity cases in `tests/test_engine_parity_table.py`. HIR enum
+nodes remain deferred.
 
 ## References
 

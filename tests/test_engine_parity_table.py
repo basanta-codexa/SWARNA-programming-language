@@ -93,6 +93,34 @@ CASES: dict[str, str] = {
         "let o = Outer { inner: Inner { v: 1 } } "
         "print(o.inner.v) o.inner.v = 5 print(o.inner.v) print(o)"
     ),
+    "enum_unit_variant": (
+        "enum Status { Ok, Failed(String) } "
+        "let s = Status.Ok print(s)"
+    ),
+    "enum_payload_variant": (
+        "enum Status { Failed(String) } "
+        'let s = Status.Failed("boom") print(s)'
+    ),
+    "enum_match_unit": (
+        "enum Status { Ok, Failed(String) } "
+        'let label = match Status.Ok { Ok => "waiting", Failed(msg) => msg } '
+        "print(label)"
+    ),
+    "enum_match_payload": (
+        "enum Status { Ok, Failed(String) } "
+        'let label = match Status.Failed("bad") { Ok => "fine", Failed(msg) => msg } '
+        "print(label)"
+    ),
+    "enum_match_wildcard": (
+        "enum Status { Ok, Failed(String) } "
+        'let label = match Status.Failed("x") { Ok => "ok", _ => "other" } '
+        "print(label)"
+    ),
+    "enum_match_binding_scoped": (
+        "enum Box { Value(Int) } "
+        "let n = match Box.Value(7) { Value(v) => v + 1 } "
+        "print(n)"
+    ),
 }
 
 
