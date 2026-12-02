@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27  
 **Status:** descriptive baseline, not a proposed design.  
-**Source of truth:** current source, tests, and CLI behavior at commit `b7c7bf3`.
+**Source of truth:** current source, tests, and CLI behavior at commit `516f056`.
 
 This document records what SWARNA does today. It is the compatibility baseline
 for Task 1 of `SWARNA_1.0_Production_Engineering_Blueprint.md`. Future changes
@@ -17,7 +17,7 @@ python --version
 # Python 3.14.1
 
 python -m unittest discover -s tests
-# Ran 1031 tests ... OK
+# Ran 1090 tests ... OK
 
 python -m swarna --version
 # swarna 0.2.0
@@ -64,8 +64,8 @@ let _hidden = true
 
 Reserved keywords include `let`, `const`, `true`, `false`, `if`, `else`,
 `elif`, `while`, `for`, `in`, `break`, `continue`, `return`, `throw`, `try`,
-`catch`, `fn`, `struct`, `and`, `or`, and `not`. They cannot be used as binding
-or function names.
+`catch`, `fn`, `struct`, `enum`, `match`, `and`, `or`, and `not`. They cannot be
+used as binding or function names.
 
 ### 3.3 Comments
 
@@ -95,6 +95,7 @@ Supported types:
 | `List[T]` | Homogeneous ordered list |
 | `Map[K, V]` | Homogeneous map with scalar keys |
 | `Name` | Nominal struct type declared with `struct Name { ... }` |
+| `Name` | Nominal enum type declared with `enum Name { ... }` |
 
 `Unknown` is an internal inference type. It suppresses cascading errors but is
 not directly annotatable as a user-facing type.
@@ -290,6 +291,43 @@ p.x = 9
 - Both the interpreter and the VM run struct programs with identical output
   and final environments.
 
+### 8.5 Enums and matching
+
+Enums are nominal record types declared at the top level:
+
+```swarna
+enum PaymentStatus {
+    Pending,
+    Completed,
+    Failed(String)
+}
+
+fn describe(status: PaymentStatus) -> String {
+    return match status {
+        Pending => "Waiting",
+        Completed => "Paid",
+        Failed(message) => message
+    }
+}
+```
+
+- Variants are either unit (`Pending`) or carry exactly one payload type
+  (`Failed(String)`). Construction uses `Name.Variant` or
+  `Name.Variant(value)` and is recognized only for declared enum names.
+- `match` is an expression. Supported patterns are unit variants, payload
+  variants with one binding (`Failed(message)`), and the `_` wildcard. Literal,
+  nested, and guarded patterns are not implemented.
+- The checker proves exhaustiveness for those pattern forms: every variant must
+  be covered by an arm or a wildcard. Duplicate variant arms and arms after a
+  wildcard are errors. All arms must produce one result type, using the same
+  Int→Float widening as `if` expressions.
+- Payload bindings are scoped to their arm and have the declared payload type.
+- Enum values print as `Name.Variant` or `Name.Variant(payload)`, and cycles in
+  payloads print as `<cycle>`.
+- Enums have no methods, traits, inheritance, or object identity.
+- Both the interpreter and the VM run enum programs with identical output and
+  final environments.
+
 ## 9. Built-ins
 
 Current built-ins:
@@ -357,9 +395,11 @@ Diagnostic errors include:
 
 Codes are stable strings: `E0001` unclassified, `E0201` undefined name,
 `E0202` type mismatch, `E0301` syntax, `E0302` semantic, `E0401` runtime,
-`E0402` division by zero, and `E0203`–`E0210` for struct errors (unknown or
+`E0402` division by zero, `E0203`–`E0210` for struct errors (unknown or
 duplicate struct/field, missing field, wrong field type, not-a-struct, and
-const field assignment). They are derived from the raise-site category first,
+const field assignment), and `E0211`–`E0217` for enum errors (unknown or
+duplicate enum/variant, duplicate or unreachable arm, non-exhaustive match, and
+payload mismatch). They are derived from the raise-site category first,
 then from the error class. Codes, severity, and labels are structured data only:
 the CLI still renders errors without showing codes or labels.
 
@@ -392,7 +432,8 @@ without an ADR:
 - `let` is mutable and `const` is immutable.
 - Lists and maps are homogeneous; keys are scalar.
 - `Int` widens to `Float`, but `Float` to `Int` is explicit.
-- `if` expressions require a final `else`.
+- `if` expressions require a final `else`; `match` expressions must cover every
+  variant of the matched enum.
 - Functions are hoisted and have local scope.
 - No general block scoping beyond functions, loop-variable restoration, and
   catch-scope isolation; `if` and loop body declarations leak.
@@ -404,10 +445,11 @@ without an ADR:
 
 ## 14. Known limitations
 
-Not implemented: enums, pattern matching, traits, generics, modules, imports,
-package management, first-class functions, closures, optional types, sets,
-tuples, user-defined types beyond structs, `Result`, bytecode verifier,
-formatter, linter, debugger, LSP, and custom garbage collection.
+Not implemented: literal, nested, and guarded match patterns; traits, generics,
+modules, imports, package management, first-class functions, closures, optional
+types, sets, tuples, user-defined types beyond structs and enums, `Result`,
+bytecode verifier, formatter, linter, debugger, LSP, and custom garbage
+collection.
 
 This document intentionally does not describe those proposed features. See
 the production blueprint for future direction.

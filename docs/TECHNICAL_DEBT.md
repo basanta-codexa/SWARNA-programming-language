@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `b7c7bf3`.
+**Status:** verified snapshot at commit `516f056`.
 
 **Method:** source inspection, test runs, CI records, and command-line checks.
 
@@ -42,7 +42,7 @@ future 1.0 features are marked deferred rather than treated as defects.
 | D16 | Medium | Robustness | No parser nesting/input-size limits; VM has call-depth but no instruction/memory limits | parser recursion and VM dispatch are unbounded by policy; CPython recursion eventually raises `RecursionError` | Define configurable limits as a reliability feature, not a security sandbox |
 | D17 | Low | Runtime | `format_value` handles cycles but deep acyclic nesting can still hit Python recursion limits | `runtime/values.py` uses recursive formatting with a cycle set only | Add depth guard with a clear diagnostic if it becomes user-visible |
 | D18 | Low | Examples | RESOLVED — two realistic examples now covered | `9f42b0b`; `examples/language_tour.sw` plus `team_averages.sw`; 4 tests in `tests/test_examples.py` | Extend the tour when new language features land |
-| D19 | Deferred | Language | Structs implemented; enums, traits, generics, modules, closures, optional types, and `Result` still absent | `eaf3638`–`b7c7bf3` delivered structs end to end; remaining constructs absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 6–11 with ADRs; do not implement prematurely |
+| D19 | Deferred | Language | Structs and enums implemented; traits, generics, modules, closures, optional types, and `Result` still absent | `eaf3638`–`b7c7bf3` delivered structs and `645f6aa`–`516f056` delivered enums and matching end to end; remaining constructs absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 7–11 with ADRs; do not implement prematurely |
 | D20 | Deferred | VM | No GC, optimizer, debugger, formatter, linter, or LSP | absent; blueprint §6–§9 proposes them | Gate behind correctness, benchmarks, and explicit ADRs |
 
 ## 3. Detailed notes on high-severity items
@@ -103,13 +103,14 @@ without new evidence:
 - narrow CI matrix and no wheel smoke test
 - accumulated `[Unreleased]` changelog entries cut into a `0.2.0` section (`039c086`)
 - reserved builtin names documented as a migration note (`039c086`)
-- coverage baseline measured at 93% and enforced at a 90% CI floor (`c373805`, `bbe7229`, `5eff6db`)
+- coverage baseline measured at 93% and enforced at a 90% CI floor (`c373805`, `bbe7229`, `5eff6db`), refreshed to 94% at `516f056`
 - generic interpreter/VM parity harness (`bbe7229`)
 - CLI grammar settled in ADR 0001 (`82e3271`)
 - language-tour example added and tested in both engines (`9f42b0b`)
 - structured diagnostic codes, severity, and labels with unchanged CLI output (`7847591`, `1fdeaf3`, `5b91f7b`)
 - typed HIR phase 1: ADR 0002 and full AST lowering verified on both examples (`4a96764`–`1909ee8`)
 - structs end to end: spec, parser, checker, runtime, both engines, parity (`d407d69`–`b7c7bf3`)
+- enums and matching end to end: spec, parser, checker, runtime, bytecode, both engines, parity (`645f6aa`–`516f056`)
 
 ## 5. Prioritized next steps
 
@@ -126,9 +127,10 @@ Before calling the project portfolio-ready:
 9. Add structured diagnostic codes, severity, and labels — done at `5b91f7b` (Task 3).
 10. Design and implement typed HIR phase 1 — done at `1909ee8` (Task 4); backend migration needs a new ADR.
 11. Specify and implement structs — done at `b7c7bf3` (Task 5); struct HIR nodes and methods remain deferred.
+12. Specify and implement enums and pattern matching — done at `516f056` (Task 6); HIR enum nodes and additional pattern forms remain deferred.
 
-Longer-term blueprint work (HIR, verifier, structs, enums, modules, tooling,
-GC) should start only after these smaller items are complete.
+Longer-term blueprint work (HIR, verifier, additional pattern forms, modules,
+tooling, GC) should start only after these smaller items are complete.
 
 ## 6. Source of truth
 

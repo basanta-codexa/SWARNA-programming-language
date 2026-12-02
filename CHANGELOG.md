@@ -13,15 +13,22 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `StructValue` runtime representation with ordered fields and `<cycle>` formatting.
 - `STRUCT_NEW`, `STRUCT_GET`, and `STRUCT_SET` bytecode opcodes.
 - Stable diagnostic codes `E0203`–`E0210` for struct errors.
+- Enum declarations (`enum Name { Variant, Variant(Type), ... }`) with unit and single-payload variants, and `Name.Variant` / `Name.Variant(value)` construction.
+- `match` expressions with unit-variant, payload-binding, and `_` wildcard patterns, checker-proven exhaustiveness, and stable result-type widening.
+- `EnumValue` runtime representation with `Name.Variant(payload)` formatting and `<cycle>` handling.
+- `ENUM_NEW`, `ENUM_TAG`, `ENUM_PAYLOAD`, `ENUM_MATCH_FAIL`, `BIND_NAME`, and `UNBIND_NAME` bytecode opcodes; enums and matching run identically in the interpreter and VM.
+- Stable diagnostic codes `E0211`–`E0217` for enum and match errors.
 - A typed HIR node vocabulary and AST-to-HIR lowering for all currently supported constructs, with both example programs verified through it. HIR is analysis-only; no backend consumes it yet.
-- Architecture decision records for the CLI grammar, typed HIR, and struct semantics under `docs/decisions/`.
+- Architecture decision records for the CLI grammar, typed HIR, structs, and enums/matching under `docs/decisions/`.
 
 ### Changed
-- `struct` is now a reserved keyword and can no longer be used as a binding, function, or parameter name.
-- Coverage is enforced in CI with a 90% statement-coverage floor; current coverage is 93%.
+- `struct` and `match` are now reserved keywords and can no longer be used as binding, function, or parameter names.
+- `enum` is now a reserved keyword and can no longer be used as a binding, function, or parameter name.
+- Coverage is enforced in CI with a 90% statement-coverage floor; current coverage is 94%.
 
 ### Migration Notes
 - If you used `struct` as an identifier, rename it. Construction braces are recognized only for names declared as structs, so existing block syntax such as `for x in xs { ... }` is unchanged.
+- If you used `enum` or `match` as an identifier, rename it. `_` remains a valid identifier outside match-pattern position.
 - Struct field writes replace the binding's value rather than mutating a shared object, so code that expected reference semantics should keep and reassign the updated struct.
 
 ## [0.2.0] - 2026-11-27

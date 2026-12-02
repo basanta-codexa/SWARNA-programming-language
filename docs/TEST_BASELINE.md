@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-27
 
-**Status:** verified snapshot at commit `b7c7bf3`.
+**Status:** verified snapshot at commit `516f056`.
 
 **Purpose:** record the current test surface, exact commands, pass counts,
 coverage areas, and gaps before adding new layers from the production blueprint.
@@ -18,10 +18,10 @@ Canonical full-suite commands:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 1031 tests ... OK
+# Ran 1090 tests ... OK
 
 python -m unittest discover -v
-# Ran 1031 tests ... OK
+# Ran 1090 tests ... OK
 ```
 
 Both forms work because `tests/` is a package and discovery starts at the
@@ -48,9 +48,9 @@ Local runs were executed on Python:
 
 | Version | Result |
 |---|---|
-| 3.10 | 1031 tests, OK |
-| 3.13 | 1031 tests, OK |
-| 3.14.1 | 1031 tests, OK |
+| 3.10 | 1090 tests, OK |
+| 3.13 | 1090 tests, OK |
+| 3.14.1 | 1090 tests, OK |
 
 Python 3.11 and 3.12 are not installed locally, but CI covers them.
 
@@ -91,6 +91,10 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_duplicate_declarations` | 5 | duplicate bindings/map keys |
 | `tests.test_engine_parity` | 7 | interpreter/VM exception parity |
 | `tests.test_engine_parity_table` | 1 | generic interpreter/VM output and environment parity |
+| `tests.test_enum_codegen` | 5 | enum bytecode emission and scoped payload bindings |
+| `tests.test_enums_checker` | 27 | enum checking, payload rules, and exhaustiveness |
+| `tests.test_enums_parser` | 8 | enum/match lexing and parsing |
+| `tests.test_enums_runtime` | 19 | enum values, interpreter behavior, and VM execution |
 | `tests.test_examples` | 4 | runnable examples and VM parity |
 | `tests.test_files` | 2 | BOM-aware file reading |
 | `tests.test_float_coercion` | 10 | Float storage/annotation coercion |
@@ -120,7 +124,7 @@ There are 40 Python test files. Per-module counts verified by direct
 | `tests.test_values` | 6 | value formatting |
 | `tests.test_vm` | 140 | VM semantics and diagnostics |
 
-**Total: 1031 tests.**
+**Total: 1090 tests.**
 
 The suite layout is guarded: duplicate test classes that used to appear after
 `unittest.main()` were removed, and `tests.test_suite_layout` prevents them
@@ -146,6 +150,7 @@ from returning.
 - empty-map refinement and scalar key enforcement
 - reserved built-in names
 - struct registration, field validation, mutability, and error codes
+- enum registration, payload validation, pattern checking, and exhaustiveness
 
 ### 4.3 Interpreter and VM
 
@@ -156,6 +161,7 @@ from returning.
 - host-exception boundary and index error spans
 - both checked-in examples run on the interpreter and match the VM
 - struct construction, field reads, field writes, and nested paths match across engines
+- enum construction, unit/payload/wildcard arms, and scoped bindings match across engines
 
 Parity is covered by `tests/test_engine_parity.py` and feature-specific paired
 tests. `tests/test_engine_parity_table.py` adds a reusable `run_both_engines()`
@@ -183,44 +189,44 @@ python -m coverage report -m
 python -m coverage report --fail-under=90
 ```
 
-The run executed all 1031 tests successfully. Statement coverage by module:
+The run executed all 1090 tests successfully. Statement coverage by module:
 
 | Module | Stmts | Miss | Cover |
 |---|---:|---:|---:|
 | `compiler/__init__.py` | 0 | 0 | 100% |
 | `compiler/ast/__init__.py` | 0 | 0 | 100% |
-| `compiler/ast/nodes.py` | 159 | 0 | 100% |
+| `compiler/ast/nodes.py` | 214 | 0 | 100% |
 | `compiler/bytecode/__init__.py` | 0 | 0 | 100% |
-| `compiler/bytecode/instructions.py` | 78 | 0 | 100% |
+| `compiler/bytecode/instructions.py` | 84 | 0 | 100% |
 | `compiler/bytecode/program.py` | 24 | 0 | 100% |
 | `compiler/codegen/__init__.py` | 0 | 0 | 100% |
-| `compiler/codegen/compiler.py` | 479 | 32 | 93% |
+| `compiler/codegen/compiler.py` | 515 | 32 | 94% |
 | `compiler/csv_schema.py` | 41 | 1 | 98% |
-| `compiler/diagnostics.py` | 119 | 0 | 100% |
+| `compiler/diagnostics.py` | 129 | 0 | 100% |
 | `compiler/hir/__init__.py` | 0 | 0 | 100% |
 | `compiler/hir/lower.py` | 116 | 4 | 97% |
 | `compiler/hir/nodes.py` | 129 | 0 | 100% |
 | `compiler/lexer/__init__.py` | 0 | 0 | 100% |
-| `compiler/lexer/lexer.py` | 195 | 7 | 96% |
-| `compiler/lexer/tokens.py` | 62 | 0 | 100% |
+| `compiler/lexer/lexer.py` | 204 | 7 | 97% |
+| `compiler/lexer/tokens.py` | 67 | 0 | 100% |
 | `compiler/parser/__init__.py` | 0 | 0 | 100% |
-| `compiler/parser/parser.py` | 540 | 23 | 96% |
+| `compiler/parser/parser.py` | 613 | 23 | 96% |
 | `compiler/semantic/__init__.py` | 2 | 0 | 100% |
-| `compiler/semantic/checker.py` | 926 | 60 | 94% |
+| `compiler/semantic/checker.py` | 1038 | 61 | 94% |
 | `runtime/__init__.py` | 0 | 0 | 100% |
 | `runtime/csv.py` | 171 | 2 | 99% |
 | `runtime/files.py` | 18 | 3 | 83% |
-| `runtime/interpreter.py` | 613 | 52 | 92% |
-| `runtime/values.py` | 148 | 13 | 91% |
-| `runtime/vm.py` | 595 | 65 | 89% |
+| `runtime/interpreter.py` | 635 | 53 | 92% |
+| `runtime/values.py` | 172 | 14 | 92% |
+| `runtime/vm.py` | 640 | 73 | 89% |
 | `swarna/__init__.py` | 2 | 0 | 100% |
 | `swarna/__main__.py` | 243 | 55 | 77% |
 
-**Total: 4,684 statements, 317 missed, 93% statement coverage.**
+**Total: 5,057 statements, 328 missed, 94% statement coverage.**
 
 This exceeds the blueprint's 85% core coverage target. The lowest-covered
 modules are the CLI entry point (`swarna/__main__.py`, 77%), the VM (89%), and
-`runtime/values.py` (89%); the uncovered lines are mostly interactive REPL
+`runtime/values.py` (92%); the uncovered lines are mostly interactive REPL
 branches, rare error paths, and VM instruction handlers. A `--fail-under=90`
 gate now runs in every CI job, and `coverage>=7` is declared as a dev dependency
 so the measurement is reproducible.
@@ -267,7 +273,7 @@ What it does **not** yet enforce from blueprint §10.7:
 ## 7. Baseline conclusion
 
 The current suite is a strong regression baseline for the implemented language:
-1031 tests, all passing locally and across the declared CI matrix. The highest
+1090 tests, all passing locally and across the declared CI matrix. The highest
 value next testing work is not more feature tests, but **test infrastructure**:
 structured diagnostic assertions, golden fixtures, property-based tests, and
 lint/type checks. The parity harness and the 90% coverage gate are in place.
