@@ -12,6 +12,7 @@ from compiler.ast.nodes import (
     BreakStatement,
     CallExpression,
     ContinueStatement,
+    EnumDeclaration,
     Expression,
     FloatLiteral,
     ForStatement,
@@ -25,6 +26,7 @@ from compiler.ast.nodes import (
     LetStatement,
     ListLiteral,
     MapLiteral,
+    MatchExpression,
     PrintStatement,
     Program,
     ReturnStatement,
@@ -40,7 +42,10 @@ from compiler.ast.nodes import (
     TypeAnnotation,
     UnaryExpression,
     UnitLiteral,
+    VariantConstruction,
+    VariantPattern,
     WhileStatement,
+    WildcardPattern,
 )
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError
@@ -242,12 +247,14 @@ class TypeChecker:
         self.expression_types: dict[int, TypeAnnotation] = {}
         self.declared_names: set[str] = set()
         self.structs: dict[str, dict[str, Type]] = {}
+        self.enums: dict[str, dict[str, Type | None]] = {}
         self.block_depth = 0
 
     def check(self, program: Program) -> None:
         saved_env = dict(self.env)
         saved_functions = dict(self.functions)
         saved_structs = {name: dict(fields) for name, fields in self.structs.items()}
+        saved_enums = {name: dict(variants) for name, variants in self.enums.items()}
         self.loop_depth = 0
         self.function_depth = 0
         self.current_return_type = None
@@ -257,7 +264,9 @@ class TypeChecker:
         self.declared_names = set()
         self.block_depth = 0
         try:
+            self._register_enum_names(program)
             self._declare_structs(program)
+            self._resolve_enum_variants(program)
             self._declare_functions(program)
             self._infer_function_returns(program)
             for stmt in program.statements:
@@ -271,7 +280,44 @@ class TypeChecker:
             self.env = saved_env
             self.functions = saved_functions
             self.structs = saved_structs
+            self.enums = saved_enums
             raise
+
+    def _register_enum_names(self, program: Program) -> None:
+        for stmt in program.statements:
+            if not isinstance(stmt, EnumDeclaration):
+                continue
+            name = stmt.name.name
+            if name in self.enums or name in self.structs:
+                self._error(
+                    f"Duplicate type declaration '{name}'",
+                    stmt.name.span,
+                    "Use a different type name.",
+                    category="duplicate-enum",
+                )
+            self.enums[name] = {}
+
+    def _resolve_enum_variants(self, program: Program) -> None:
+        for stmt in program.statements:
+            if not isinstance(stmt, EnumDeclaration):
+                continue
+            variants: dict[str, Type | None] = {}
+            for variant in stmt.variants:
+                name = variant.name.name
+                if name in variants:
+                    self._error(
+                        f"Duplicate variant '{name}' in enum '{stmt.name.name}'",
+                        variant.name.span,
+                        "Use each variant name once.",
+                        category="duplicate-variant",
+                    )
+                payload = (
+                    None
+                    if variant.payload is None
+                    else self._resolve_type(variant.payload, None)
+                )
+                variants[name] = payload
+            self.enums[stmt.name.name] = variants
 
     def _declare_structs(self, program: Program) -> None:
         declarations = [
@@ -279,7 +325,7 @@ class TypeChecker:
         ]
         for stmt in declarations:
             name = stmt.name.name
-            if name in self.structs:
+            if name in self.structs or name in self.enums:
                 self._error(
                     f"Duplicate struct declaration '{name}'",
                     stmt.name.span,
@@ -484,7 +530,7 @@ class TypeChecker:
                     "Use a scalar key type.",
                 )
             return Type.map_of(key_type, value_type)
-        if type_name.name in self.structs and not type_name.arguments:
+        if (type_name.name in self.structs or type_name.name in self.enums) and not type_name.arguments:
             return Type(type_name.name)
         self._error(
             f"Unknown type '{type_name.name}'",
@@ -497,6 +543,14 @@ class TypeChecker:
             if self.block_depth or self.function_depth:
                 self._error(
                     "Struct declarations are only allowed at the top level",
+                    stmt.span,
+                    "Move the declaration outside the block or function.",
+                )
+            return
+        if isinstance(stmt, EnumDeclaration):
+            if self.block_depth or self.function_depth:
+                self._error(
+                    "Enum declarations are only allowed at the top level",
                     stmt.span,
                     "Move the declaration outside the block or function.",
                 )
@@ -1011,6 +1065,54 @@ class TypeChecker:
                 )
             return fields[expr.name.name]
 
+        if isinstance(expr, VariantConstruction):
+            name = expr.enum_name.name
+            if name not in self.enums:
+                self._error(
+                    f"Unknown enum '{name}'",
+                    expr.enum_name.span,
+                    "Declare the enum before constructing a variant.",
+                    category="unknown-enum",
+                )
+            variants = self.enums[name]
+            variant_name = expr.variant_name.name
+            if variant_name not in variants:
+                self._error(
+                    f"Enum '{name}' has no variant '{variant_name}'",
+                    expr.variant_name.span,
+                    "Use a variant declared on the enum.",
+                    category="unknown-enum",
+                )
+            payload = variants[variant_name]
+            if payload is None:
+                if expr.value is not None:
+                    self._error(
+                        f"Variant '{name}.{variant_name}' has no payload",
+                        expr.value.span,
+                        "Construct this variant as `Name.Variant` without a value.",
+                        category="payload-mismatch",
+                    )
+            elif expr.value is None:
+                self._error(
+                    f"Variant '{name}.{variant_name}' needs a payload of type {payload.label}",
+                    expr.span,
+                    "Construct this variant as `Name.Variant(value)`.",
+                    category="payload-mismatch",
+                )
+            else:
+                value_type = self.check_expression(expr.value)
+                if not self._is_assignable(payload, value_type):
+                    self._error(
+                        f"Cannot assign {value_type.label} to payload of type {payload.label} for '{name}.{variant_name}'",
+                        expr.value.span,
+                        "Make the payload match the declared type.",
+                        category="payload-mismatch",
+                    )
+            return Type(name)
+
+        if isinstance(expr, MatchExpression):
+            return self._check_match(expr)
+
         if isinstance(expr, IndexExpression):
             return self._check_index(expr)
 
@@ -1427,6 +1529,114 @@ class TypeChecker:
             "This expression is not supported by the type checker yet.",
         )
 
+    def _check_match(self, expr: MatchExpression) -> Type:
+        subject_type = self.check_expression(expr.subject)
+        if subject_type.arguments or subject_type.name not in self.enums:
+            self._error(
+                f"Cannot match on type '{subject_type.label}'",
+                expr.subject.span,
+                "Match expressions require a declared enum value.",
+                category="unknown-enum",
+            )
+        variants = self.enums[subject_type.name]
+        before_env = dict(self.env)
+        before_assigned = set(self.assigned)
+        before_declared = set(self.declared_names)
+        seen: set[str] = set()
+        found_wildcard = False
+        result_type = Type.UNKNOWN
+        arm_assignments: list[set[str]] = []
+        try:
+            for arm in expr.arms:
+                if found_wildcard:
+                    self._error(
+                        "Unreachable match arm after wildcard",
+                        arm.span,
+                        "Remove arms after `_`, since `_` matches everything.",
+                        category="unreachable-arm",
+                    )
+                self.env = dict(before_env)
+                self.assigned = set(before_assigned)
+                self.declared_names = set(before_declared)
+                self._check_arm_pattern(arm.pattern, variants, expr.subject.span)
+                if isinstance(arm.pattern, VariantPattern):
+                    variant_name = arm.pattern.variant_name.name
+                    if variant_name in seen:
+                        self._error(
+                            f"Duplicate match arm for variant '{variant_name}'",
+                            arm.pattern.span,
+                            "Handle each variant once.",
+                            category="duplicate-arm",
+                        )
+                    seen.add(variant_name)
+                    if arm.pattern.binding is not None:
+                        payload = variants[variant_name]
+                        binding = arm.pattern.binding
+                        self.env[binding.name] = Binding(
+                            payload if payload is not None else Type.UNKNOWN,
+                            constant=False,
+                            span=binding.span,
+                        )
+                        self.assigned.add(binding.name)
+                        self.declared_names.add(binding.name)
+                else:
+                    found_wildcard = True
+                arm_type = self.check_expression(arm.value)
+                result_type = self._common_type(
+                    result_type, arm_type, expr, arm.value.span, "match arms"
+                )
+                arm_assignments.append(set(self.assigned))
+            if not found_wildcard and seen != set(variants):
+                missing = [name for name in variants if name not in seen]
+                self._error(
+                    f"Non-exhaustive match: missing variant(s) {', '.join(missing)}",
+                    expr.span,
+                    "Handle every variant or add a `_` arm.",
+                    category="non-exhaustive-match",
+                )
+        finally:
+            self.env = before_env
+            self.assigned = set(before_assigned)
+            self.declared_names = set(before_declared)
+        if arm_assignments:
+            assigned_out = set(arm_assignments[0])
+            for names in arm_assignments[1:]:
+                assigned_out &= names
+            self.assigned = assigned_out
+        return result_type
+
+    def _check_arm_pattern(
+        self,
+        pattern: VariantPattern | WildcardPattern,
+        variants: dict[str, Type | None],
+        span: SourceSpan | None,
+    ) -> None:
+        if isinstance(pattern, WildcardPattern):
+            return
+        variant_name = pattern.variant_name.name
+        if variant_name not in variants:
+            self._error(
+                f"Enum has no variant '{variant_name}'",
+                pattern.span,
+                "Use a variant declared on the matched enum.",
+                category="unknown-enum",
+            )
+        has_payload = variants[variant_name] is not None
+        if has_payload and pattern.binding is None:
+            self._error(
+                f"Variant '{variant_name}' needs a payload binding",
+                pattern.span,
+                "Write `Variant(name)` to bind its payload.",
+                category="payload-mismatch",
+            )
+        if not has_payload and pattern.binding is not None:
+            self._error(
+                f"Variant '{variant_name}' has no payload to bind",
+                pattern.binding.span,
+                "Write `Variant` without a binding.",
+                category="payload-mismatch",
+            )
+
     def _check_index(self, expr: IndexExpression) -> Type:
         _, result_type = self._check_index_types(expr)
         return result_type
@@ -1638,7 +1848,19 @@ class TypeChecker:
                 "Conditions must evaluate to `true` or `false`. Use a comparison (for example `x == 0`) or a boolean expression.",
             )
 
-    def _common_type(self, then_type: Type, else_type: Type, expr: IfExpression) -> Type:
+    def _common_type(
+        self,
+        then_type: Type,
+        else_type: Type,
+        expr: IfExpression | MatchExpression,
+        span: SourceSpan | None = None,
+        context: str = "branches of an if expression",
+    ) -> Type:
+        error_span = span
+        if error_span is None and isinstance(expr, IfExpression):
+            error_span = expr.else_value.span
+        if error_span is None:
+            error_span = expr.span
         if then_type is Type.UNKNOWN:
             return else_type
         if else_type is Type.UNKNOWN:
@@ -1651,28 +1873,32 @@ class TypeChecker:
             element_type = self._require_common_element_type(
                 then_type.element_type,
                 else_type.element_type,
-                expr.else_value.span,
-                "`if` branches",
+                error_span,
+                "`if` branches" if isinstance(expr, IfExpression) else "match arms",
             )
             return Type.list_of(element_type)
         if then_type.is_map and else_type.is_map:
             key_type = self._require_common_element_type(
                 then_type.key_type,
                 else_type.key_type,
-                expr.else_value.span,
-                "`if` branches",
+                error_span,
+                "`if` branches" if isinstance(expr, IfExpression) else "match arms",
             )
             value_type = self._require_common_element_type(
                 then_type.value_type,
                 else_type.value_type,
-                expr.else_value.span,
-                "`if` branches",
+                error_span,
+                "`if` branches" if isinstance(expr, IfExpression) else "match arms",
             )
             return Type.map_of(key_type, value_type)
         self._error(
-            f"All branches of an if expression must produce the same type, got {then_type.label} and {else_type.label}",
-            expr.else_value.span if expr.else_value.span is not None else expr.span,
-            "Make every `if`, `elif`, and `else` branch return the same type (or add an explicit conversion).",
+            f"All {context} must produce the same type, got {then_type.label} and {else_type.label}",
+            error_span,
+            (
+                "Make every `if`, `elif`, and `else` branch return the same type (or add an explicit conversion)."
+                if isinstance(expr, IfExpression)
+                else "Make every match arm return the same type (or add an explicit conversion)."
+            ),
             category="type-mismatch",
         )
 

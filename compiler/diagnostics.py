@@ -148,6 +148,13 @@ class DiagnosticCode(str, Enum):
     FIELD_TYPE_MISMATCH = "E0208"
     NOT_A_STRUCT = "E0209"
     CONST_FIELD_ASSIGN = "E0210"
+    UNKNOWN_ENUM = "E0211"
+    DUPLICATE_VARIANT = "E0212"
+    DUPLICATE_ARM = "E0213"
+    UNREACHABLE_ARM = "E0214"
+    NON_EXHAUSTIVE_MATCH = "E0215"
+    PAYLOAD_MISMATCH = "E0216"
+    DUPLICATE_ENUM = "E0217"
 
     @classmethod
     def for_diagnostic(
@@ -171,6 +178,17 @@ class DiagnosticCode(str, Enum):
         }
         if category in struct_categories:
             return struct_categories[category]
+        enum_categories = {
+            "unknown-enum": cls.UNKNOWN_ENUM,
+            "duplicate-enum": cls.DUPLICATE_ENUM,
+            "duplicate-variant": cls.DUPLICATE_VARIANT,
+            "duplicate-arm": cls.DUPLICATE_ARM,
+            "unreachable-arm": cls.UNREACHABLE_ARM,
+            "non-exhaustive-match": cls.NON_EXHAUSTIVE_MATCH,
+            "payload-mismatch": cls.PAYLOAD_MISMATCH,
+        }
+        if category in enum_categories:
+            return enum_categories[category]
         if issubclass(error_type, SwarnaNameError):
             return cls.UNDEFINED_NAME
         if issubclass(error_type, SwarnaTypeError):

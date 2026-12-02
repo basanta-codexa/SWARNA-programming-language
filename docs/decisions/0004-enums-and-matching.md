@@ -1,6 +1,6 @@
 # ADR 0004: Enum and pattern-matching specification
 
-**Status:** Proposed (specification only; no implementation)
+**Status:** Accepted; front end and checker implemented (runtime pending)
 
 **Date:** 2026-12-01
 
@@ -45,9 +45,10 @@ specification before implementation.
 6. **Runtime.** A frozen `EnumValue(name, variant, payload)` record with value
    semantics and no object identity. Formatting is `Name.Variant` or
    `Name.Variant(payload)` and reuses the existing cycle marker.
-7. **Diagnostics.** Add stable codes `E0211`–`E0216` for unknown enum, duplicate
-   variant, duplicate arm, unreachable arm, non-exhaustive match, and payload
-   mismatch. Rendered CLI output stays unchanged.
+7. **Diagnostics.** Add stable codes `E0211`–`E0216` for unknown enum/variant,
+   duplicate variant, duplicate arm, unreachable arm, non-exhaustive match, and
+   payload mismatch, plus `E0217` for a duplicate enum declaration. Rendered CLI
+   output stays unchanged.
 8. **Engines.** The interpreter gains enum declaration/variant evaluation and
    match dispatch. The VM gains `ENUM_NEW`, `ENUM_TAG`, and `ENUM_PAYLOAD`
    opcodes with documented stack effects; match arms compile to tag comparisons
@@ -97,7 +98,9 @@ python -m unittest tests.test_engine_parity_table
 Acceptance tests required by blueprint §4.4: declaration and variant
 registration, payload validation, pattern binding, exhaustiveness, duplicate and
 unreachable branches, runtime representation, and identical interpreter and VM
-behavior. Each diagnostic test must assert a stable code.
+behavior. Each diagnostic test must assert a stable code. Checker coverage is in
+`tests/test_enums_checker.py`; runtime representation and engine parity are
+still pending.
 
 ## References
 

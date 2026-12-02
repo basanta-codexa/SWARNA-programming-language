@@ -103,6 +103,9 @@ class Parser:
             return self.parse_struct_declaration()
         if self.current.type == TokenType.KEYWORD_ENUM:
             return self.parse_enum_declaration()
+        if self.current.type == TokenType.KEYWORD_MATCH:
+            token = self.current
+            return ExpressionStatement(expression=self.parse_match_expression(), span=token.span)
         if self.current.type == TokenType.IDENTIFIER and self.current.value == "print":
             return self.parse_print_statement()
         if self.current.type == TokenType.IDENTIFIER:

@@ -247,6 +247,13 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "FIELD_TYPE_MISMATCH": "E0208",
                 "NOT_A_STRUCT": "E0209",
                 "CONST_FIELD_ASSIGN": "E0210",
+                "UNKNOWN_ENUM": "E0211",
+                "DUPLICATE_VARIANT": "E0212",
+                "DUPLICATE_ARM": "E0213",
+                "UNREACHABLE_ARM": "E0214",
+                "NON_EXHAUSTIVE_MATCH": "E0215",
+                "PAYLOAD_MISMATCH": "E0216",
+                "DUPLICATE_ENUM": "E0217",
             },
         )
 
