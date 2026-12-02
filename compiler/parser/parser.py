@@ -1,4 +1,4 @@
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
@@ -164,21 +164,8 @@ class Parser:
             )
         return ExpressionStatement(expression=expr, span=expr.span)
 
-    def parse_function_declaration(self) -> FunctionDeclaration:
-        fn_token = self.current
-        self._expect(TokenType.KEYWORD_FN, "Expected 'fn'", hint="Write `fn name(...) { ... }`.")
-        name_token = self.current
-        name_value = self._expect_identifier(
-            "a function name",
-            "Expected a function name",
-            "Write `fn name(...) { ... }` with a non-keyword name.",
-        )
-        name = Identifier(name_value, span=name_token.span)
-        self._expect(
-            TokenType.LPAREN,
-            "Expected '(' after function name",
-            hint="Write the parameters in parentheses: `fn name(a: Int) { ... }`.",
-        )
+    def _parse_parameter_list(self, message: str, hint: str) -> list[Parameter]:
+        self._expect(TokenType.LPAREN, message, hint=hint)
         parameters: list[Parameter] = []
         if self.current.type != TokenType.RPAREN:
             while True:
@@ -193,6 +180,46 @@ class Parser:
             TokenType.RPAREN,
             "Expected ')' after parameters",
             hint="Close the parameter list with `)`.",
+        )
+        return parameters
+
+    def parse_anonymous_function(self) -> AnonymousFunction:
+        fn_token = self.current
+        self._advance()
+        parameters = self._parse_parameter_list(
+            "Expected '(' after 'fn'",
+            "Anonymous functions use `fn(x: Int) -> Int { ... }`.",
+        )
+        self._expect(
+            TokenType.ARROW,
+            "Expected '->' after anonymous function parameters",
+            hint="Anonymous functions require a return type, as in `fn(x: Int) -> Int { ... }`.",
+        )
+        return_type = self.parse_type_annotation(
+            "Expected a return type after '->'",
+            "Use `Int`, `Float`, `String`, `Bool`, `List[T]`, `Map[K, V]`, or `Function[P, R]`.",
+        )
+        body = self.parse_block_expression()
+        return AnonymousFunction(
+            parameters=parameters,
+            return_type=return_type,
+            body=body,
+            span=fn_token.span,
+        )
+
+    def parse_function_declaration(self) -> FunctionDeclaration:
+        fn_token = self.current
+        self._expect(TokenType.KEYWORD_FN, "Expected 'fn'", hint="Write `fn name(...) { ... }`.")
+        name_token = self.current
+        name_value = self._expect_identifier(
+            "a function name",
+            "Expected a function name",
+            "Write `fn name(...) { ... }` with a non-keyword name.",
+        )
+        name = Identifier(name_value, span=name_token.span)
+        parameters = self._parse_parameter_list(
+            "Expected '(' after function name",
+            "Write the parameters in parentheses: `fn name(a: Int) { ... }`.",
         )
         return_type = None
         if self.current.type == TokenType.ARROW:
@@ -461,7 +488,7 @@ class Parser:
     def parse_type_annotation(
         self,
         message: str = "Expected a type",
-        hint: str = "Use `Int`, `Float`, `String`, `Bool`, `List[T]`, or `Map[K, V]`.",
+        hint: str = "Use `Int`, `Float`, `String`, `Bool`, `List[T]`, `Map[K, V]`, or `Function[P, R]`.",
     ) -> TypeAnnotation:
         type_token = self.current
         type_value = self._expect(
@@ -872,11 +899,13 @@ class Parser:
             self._advance()
             return UnaryExpression(operator=op, operand=self.parse_factor(), span=op_token.span)
         node = self.parse_primary()
-        while self.current.type in (TokenType.LBRACKET, TokenType.DOT):
+        while self.current.type in (TokenType.LBRACKET, TokenType.DOT, TokenType.LPAREN):
             if self.current.type == TokenType.LBRACKET:
                 node = self.parse_index(node)
-            else:
+            elif self.current.type == TokenType.DOT:
                 node = self.parse_field_access(node)
+            else:
+                node = self.parse_call(node)
         return node
 
     def parse_primary(self) -> Expression:
@@ -914,6 +943,8 @@ class Parser:
             return self.parse_if_expression()
         if self.current.type == TokenType.KEYWORD_MATCH:
             return self.parse_match_expression()
+        if self.current.type == TokenType.KEYWORD_FN:
+            return self.parse_anonymous_function()
         if self.current.type == TokenType.LBRACKET:
             return self.parse_list_literal()
         if self.current.type == TokenType.LBRACE:
@@ -922,8 +953,6 @@ class Parser:
             token = self.current
             self._advance()
             callee = Identifier(token.value, span=token.span)
-            if self.current.type == TokenType.LPAREN:
-                return self.parse_call(callee)
             if (
                 self.current.type == TokenType.LBRACE
                 and token.value in self.struct_names

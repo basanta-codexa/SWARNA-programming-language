@@ -78,8 +78,16 @@ class BlockExpression:
 
 
 @dataclass(frozen=True)
+class AnonymousFunction:
+    parameters: list["Parameter"]
+    return_type: "TypeAnnotation | None"
+    body: "Expression"
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
 class CallExpression:
-    callee: Identifier
+    callee: "Expression"
     arguments: list["Expression"]
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
@@ -184,7 +192,7 @@ class MatchExpression:
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Expression = IntegerLiteral | FloatLiteral | StringLiteral | BoolLiteral | UnitLiteral | BinaryExpression | IfExpression | BlockExpression | CallExpression | ListLiteral | IndexExpression | MapLiteral | Identifier | UnaryExpression | StructConstruction | FieldAccess | VariantConstruction | MatchExpression
+Expression = IntegerLiteral | FloatLiteral | StringLiteral | BoolLiteral | UnitLiteral | BinaryExpression | IfExpression | BlockExpression | AnonymousFunction | CallExpression | ListLiteral | IndexExpression | MapLiteral | Identifier | UnaryExpression | StructConstruction | FieldAccess | VariantConstruction | MatchExpression
 
 
 @dataclass(frozen=True)

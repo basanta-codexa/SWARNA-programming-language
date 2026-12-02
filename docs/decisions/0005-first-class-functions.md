@@ -1,6 +1,6 @@
 # ADR 0005: First-class functions and closures
 
-**Status:** Proposed (specification only; no implementation)
+**Status:** Accepted; parser front end implemented (checker and runtime pending)
 
 **Date:** 2026-12-02
 
@@ -121,7 +121,9 @@ Acceptance tests must cover: anonymous function syntax and type, assignment and
 passing/returning function values, immediate calls, call arity/type/return
 diagnostics, lexical capture, shared mutable `let` captures, read-only `const`
 captures, recursive behavior, and identical interpreter and VM results. Each
-diagnostic test must assert a stable code.
+diagnostic test must assert a stable code. Parser coverage is in
+`tests/test_function_values_parser.py`; checker and runtime work for function
+values is still pending.
 
 ## References
 
