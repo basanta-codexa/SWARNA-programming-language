@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import NoReturn
 
 from compiler.ast.nodes import (
+    AnonymousFunction,
     AssignmentStatement,
     BinaryExpression,
     BlockExpression,
@@ -91,6 +93,24 @@ class Type:
     def map_of(cls, key: Type, value: Type) -> "Type":
         return cls("Map", (key, value))
 
+    @classmethod
+    def function_of(cls, *types: "Type") -> "Type":
+        """Build a function type whose last argument is the return type."""
+
+        return cls("Function", types)
+
+    @property
+    def is_function(self) -> bool:
+        return self.name == "Function" and len(self.arguments) >= 1
+
+    @property
+    def parameter_types(self) -> tuple["Type", ...]:
+        return self.arguments[:-1] if self.is_function else ()
+
+    @property
+    def return_type(self) -> "Type":
+        return self.arguments[-1] if self.is_function else Type.UNKNOWN
+
 
 # Scalar types stay as singleton class attributes so identity checks and the
 # existing public Type.INT-style API remain stable.
@@ -155,6 +175,10 @@ def annotation_for_type(type: Type) -> TypeAnnotation:
             "Map",
             [annotation_for_type(type.key_type), annotation_for_type(type.value_type)],
         )
+    if type.is_function:
+        return TypeAnnotation(
+            "Function", [annotation_for_type(argument) for argument in type.arguments]
+        )
     return TypeAnnotation(type.name, [])
 
 
@@ -186,6 +210,10 @@ def type_from_annotation(annotation: TypeAnnotation) -> Type:
         return Type.map_of(
             type_from_annotation(annotation.arguments[0]),
             type_from_annotation(annotation.arguments[1]),
+        )
+    if annotation.name == "Function" and annotation.arguments:
+        return Type.function_of(
+            *(type_from_annotation(argument) for argument in annotation.arguments)
         )
     return Type.UNKNOWN
 
@@ -288,6 +316,12 @@ class TypeChecker:
             if not isinstance(stmt, EnumDeclaration):
                 continue
             name = stmt.name.name
+            if name == "Function":
+                self._error(
+                    "'Function' is a reserved type name",
+                    stmt.name.span,
+                    "Use a different enum name.",
+                )
             if name in self.enums or name in self.structs:
                 self._error(
                     f"Duplicate type declaration '{name}'",
@@ -325,6 +359,12 @@ class TypeChecker:
         ]
         for stmt in declarations:
             name = stmt.name.name
+            if name == "Function":
+                self._error(
+                    "'Function' is a reserved type name",
+                    stmt.name.span,
+                    "Use a different struct name.",
+                )
             if name in self.structs or name in self.enums:
                 self._error(
                     f"Duplicate struct declaration '{name}'",
@@ -514,6 +554,16 @@ class TypeChecker:
                     "Write `List[Int]`.",
                 )
             return Type.list_of(self._resolve_type(type_name.arguments[0], None))
+        if type_name.name == "Function":
+            if not type_name.arguments:
+                self._error(
+                    "Function needs at least a return type",
+                    type_name.span,
+                    "Write `Function[Int]` for a zero-argument function returning Int.",
+                )
+            return Type.function_of(
+                *(self._resolve_type(argument, None) for argument in type_name.arguments)
+            )
         if type_name.name == "Map":
             if len(type_name.arguments) != 2:
                 self._error(
@@ -1116,7 +1166,33 @@ class TypeChecker:
         if isinstance(expr, IndexExpression):
             return self._check_index(expr)
 
+        if isinstance(expr, AnonymousFunction):
+            return self._check_anonymous_function(expr)
+
         if isinstance(expr, CallExpression):
+            if isinstance(expr.callee, Identifier):
+                binding = self.env.get(expr.callee.name)
+                if binding is not None:
+                    if binding.type.is_function:
+                        return self._check_function_value_call(expr, binding.type)
+                    self._error(
+                        f"Cannot call '{expr.callee.name}' of type {binding.type.label}",
+                        expr.callee.span,
+                        "Only function values can be called.",
+                        category="not-callable",
+                    )
+            else:
+                callee_type = self.check_expression(expr.callee)
+                if callee_type is Type.UNKNOWN:
+                    return Type.UNKNOWN
+                if not callee_type.is_function:
+                    self._error(
+                        f"Cannot call type '{callee_type.label}'",
+                        expr.callee.span,
+                        "Only function values can be called.",
+                        category="not-callable",
+                    )
+                return self._check_function_value_call(expr, callee_type)
             if expr.callee.name == "print":
                 if not expr.arguments:
                     self._error(
@@ -1528,6 +1604,85 @@ class TypeChecker:
             expr.span,
             "This expression is not supported by the type checker yet.",
         )
+
+    def _check_anonymous_function(self, expr: AnonymousFunction) -> Type:
+        parameter_types: list[Type] = []
+        local_env: dict[str, Binding] = {}
+        for parameter in expr.parameters:
+            if parameter.type_name is None:
+                self._error(
+                    "Anonymous function parameters need a type",
+                    parameter.name.span,
+                    "Write `fn(x: Int) -> Int { ... }`.",
+                )
+            parameter_type = self._resolve_type(parameter.type_name, None)
+            parameter_types.append(parameter_type)
+            local_env[parameter.name.name] = Binding(
+                parameter_type, span=parameter.name.span
+            )
+        return_type = self._resolve_type(expr.return_type, None)
+        saved_env = self.env
+        saved_assigned = self.assigned
+        saved_declared = self.declared_names
+        captured: SwarnaSemanticError | None = None
+        self.env = local_env
+        self.assigned = set(local_env)
+        self.declared_names = set(local_env)
+        try:
+            body_type = self.check_expression(expr.body)
+        except SwarnaSemanticError as error:
+            if error.category == "undefined-name":
+                captured = error
+            else:
+                raise
+        finally:
+            self.env = saved_env
+            self.assigned = saved_assigned
+            self.declared_names = saved_declared
+        if captured is not None:
+            found = re.search(r"'([^']+)'", captured.message)
+            name = found.group(1) if found else "outer name"
+            self._error(
+                f"Anonymous function cannot capture '{name}'",
+                captured.span,
+                "Pass the value as a parameter instead; captures are not supported yet.",
+                category="unsupported-capture",
+            )
+        if return_type is not Type.UNKNOWN and not self._is_assignable(
+            return_type, body_type
+        ):
+            self._error(
+                f"Anonymous function must return {return_type.label}, got {body_type.label}",
+                expr.body.span,
+                "Make the body's final expression match the declared return type.",
+                category="return-type-mismatch",
+            )
+        return Type.function_of(*parameter_types, return_type)
+
+    def _check_function_value_call(
+        self, expr: "CallExpression", function_type: Type
+    ) -> Type:
+        parameters = function_type.parameter_types
+        if len(expr.arguments) != len(parameters):
+            self._error(
+                f"Function value expects {len(parameters)} arguments, got {len(expr.arguments)}",
+                expr.span,
+                "Pass the number of arguments in the function type.",
+                category="arity-mismatch",
+            )
+        for index, (argument, parameter_type) in enumerate(
+            zip(expr.arguments, parameters), start=1
+        ):
+            argument_type = self.check_expression(argument)
+            if not self._is_assignable(parameter_type, argument_type):
+                self._error(
+                    f"Argument {index} of function value must be {parameter_type.label}, "
+                    f"got {argument_type.label}",
+                    argument.span,
+                    "Pass a value of the declared parameter type.",
+                    category="argument-type-mismatch",
+                )
+        return function_type.return_type
 
     def _check_match(self, expr: MatchExpression) -> Type:
         subject_type = self.check_expression(expr.subject)

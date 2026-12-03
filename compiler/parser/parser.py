@@ -190,6 +190,13 @@ class Parser:
             "Expected '(' after 'fn'",
             "Anonymous functions use `fn(x: Int) -> Int { ... }`.",
         )
+        for parameter in parameters:
+            if parameter.type_name is None:
+                raise SwarnaSyntaxError(
+                    f"Anonymous function parameter '{parameter.name.name}' needs a type",
+                    parameter.name.span,
+                    hint="Write parameters as `name: Type`.",
+                )
         self._expect(
             TokenType.ARROW,
             "Expected '->' after anonymous function parameters",

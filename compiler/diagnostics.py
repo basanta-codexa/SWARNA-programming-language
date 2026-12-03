@@ -155,6 +155,12 @@ class DiagnosticCode(str, Enum):
     NON_EXHAUSTIVE_MATCH = "E0215"
     PAYLOAD_MISMATCH = "E0216"
     DUPLICATE_ENUM = "E0217"
+    NOT_CALLABLE = "E0218"
+    CALL_ARITY_MISMATCH = "E0219"
+    ARGUMENT_TYPE_MISMATCH = "E0220"
+    RETURN_TYPE_MISMATCH = "E0221"
+    IMMUTABLE_CAPTURE = "E0222"
+    UNSUPPORTED_CAPTURE = "E0223"
 
     @classmethod
     def for_diagnostic(
@@ -186,6 +192,12 @@ class DiagnosticCode(str, Enum):
             "unreachable-arm": cls.UNREACHABLE_ARM,
             "non-exhaustive-match": cls.NON_EXHAUSTIVE_MATCH,
             "payload-mismatch": cls.PAYLOAD_MISMATCH,
+            "not-callable": cls.NOT_CALLABLE,
+            "arity-mismatch": cls.CALL_ARITY_MISMATCH,
+            "argument-type-mismatch": cls.ARGUMENT_TYPE_MISMATCH,
+            "return-type-mismatch": cls.RETURN_TYPE_MISMATCH,
+            "immutable-capture": cls.IMMUTABLE_CAPTURE,
+            "unsupported-capture": cls.UNSUPPORTED_CAPTURE,
         }
         if category in enum_categories:
             return enum_categories[category]

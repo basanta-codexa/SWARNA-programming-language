@@ -254,6 +254,12 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "NON_EXHAUSTIVE_MATCH": "E0215",
                 "PAYLOAD_MISMATCH": "E0216",
                 "DUPLICATE_ENUM": "E0217",
+                "NOT_CALLABLE": "E0218",
+                "CALL_ARITY_MISMATCH": "E0219",
+                "ARGUMENT_TYPE_MISMATCH": "E0220",
+                "RETURN_TYPE_MISMATCH": "E0221",
+                "IMMUTABLE_CAPTURE": "E0222",
+                "UNSUPPORTED_CAPTURE": "E0223",
             },
         )
 

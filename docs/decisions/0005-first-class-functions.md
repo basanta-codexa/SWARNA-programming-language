@@ -1,6 +1,6 @@
 # ADR 0005: First-class functions and closures
 
-**Status:** Accepted; parser front end implemented (checker and runtime pending)
+**Status:** Accepted; parser and checker implemented for the non-capturing slice (runtime pending)
 
 **Date:** 2026-12-02
 
@@ -122,8 +122,9 @@ passing/returning function values, immediate calls, call arity/type/return
 diagnostics, lexical capture, shared mutable `let` captures, read-only `const`
 captures, recursive behavior, and identical interpreter and VM results. Each
 diagnostic test must assert a stable code. Parser coverage is in
-`tests/test_function_values_parser.py`; checker and runtime work for function
-values is still pending.
+`tests/test_function_values_parser.py`, checker coverage in
+`tests/test_function_values_checker.py`; runtime and VM work for function values
+is still pending.
 
 ## References
 
