@@ -1,6 +1,6 @@
 # ADR 0005: First-class functions and closures
 
-**Status:** Accepted; parser, checker, and interpreter implemented for the non-capturing slice (VM pending)
+**Status:** Accepted; non-capturing function values implemented end to end (captures and methods pending)
 
 **Date:** 2026-12-02
 
@@ -59,11 +59,12 @@ before implementation.
    host record. Values of function type cannot be indexed, iterated, or used
    as map keys.
 8. **VM.** Anonymous functions compile to `FunctionInfo` records under
-   synthetic names that cannot collide with user bindings. `FN_VALUE` pushes a
-   `FunctionValue`; `CALL_VALUE` pops a callee and arguments and reuses the
-   existing call-frame logic. The second slice adds capture instructions that
-   bind cell references into the function value. Interpreter and VM must agree
-   on output, returned values, and captured writes.
+   synthetic names such as `@lambda:0`, which cannot collide with user
+   bindings. `FN_VALUE` pushes a `FunctionValue`; `CALL_VALUE` calls a function
+   value, and named `CALL` falls back to a function-value binding. Both reuse
+   the existing call-frame logic. The second slice adds capture instructions
+   that bind cell references into the function value. Interpreter and VM must
+   agree on output, returned values, and captured writes.
 9. **Diagnostics.** Add stable codes `E0218`–`E0223` for non-callable callee,
    call arity mismatch, argument type mismatch, return type mismatch, immutable
    capture, and unsupported capture. Rendered CLI output stays unchanged.
@@ -123,9 +124,10 @@ diagnostics, lexical capture, shared mutable `let` captures, read-only `const`
 captures, recursive behavior, and identical interpreter and VM results. Each
 diagnostic test must assert a stable code. Parser coverage is in
 `tests/test_function_values_parser.py`, checker coverage in
-`tests/test_function_values_checker.py`, and interpreter coverage in
-`tests/test_function_values_runtime.py`; VM work for function values is still
-pending.
+`tests/test_function_values_checker.py`, bytecode coverage in
+`tests/test_function_values_codegen.py`, interpreter and VM coverage in
+`tests/test_function_values_runtime.py`, and parity cases in
+`tests/test_engine_parity_table.py`. Captures and methods remain deferred.
 
 ## References
 

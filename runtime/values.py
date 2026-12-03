@@ -34,7 +34,7 @@ class EnumValue:
     payload: "Value | None"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class FunctionValue:
     """A callable function value with no captured environment."""
 
@@ -44,6 +44,18 @@ class FunctionValue:
     body: object
     name: str = "<anonymous>"
     span: SourceSpan | None = None
+    function_id: str | None = None
+
+    def __eq__(self, other: object) -> bool:
+        """Compare function values by signature, not backend representation."""
+
+        if not isinstance(other, FunctionValue):
+            return NotImplemented
+        return (
+            self.parameters == other.parameters
+            and self.parameter_annotations == other.parameter_annotations
+            and self.return_annotation == other.return_annotation
+        )
 
 
 Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue | FunctionValue

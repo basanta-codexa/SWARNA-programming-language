@@ -29,6 +29,7 @@ from runtime.values import (
     sum_value,
     value_type_name,
     EnumValue,
+    FunctionValue,
     StructValue,
     require_enum,
 )
@@ -936,6 +937,26 @@ class VM:
                         self.constant = scope.saved_constant
                 elif ins.op == Op.CALL:
                     self._call(ins)
+                elif ins.op == Op.FN_VALUE:
+                    function = self.functions.get(ins.arg)
+                    if function is None:
+                        raise SwarnaRuntimeError(
+                            f"Undefined function value '{ins.arg}'",
+                            ins.span,
+                            hint="The bytecode compiler produced an invalid function value.",
+                        )
+                    self.stack.append(
+                        FunctionValue(
+                            parameters=function.parameters,
+                            parameter_annotations=function.parameter_annotations,
+                            return_annotation=function.return_annotation,
+                            body=None,
+                            function_id=ins.arg,
+                            span=ins.span,
+                        )
+                    )
+                elif ins.op == Op.CALL_VALUE:
+                    self._call_value(ins)
                 elif ins.op == Op.RETURN:
                     if not allow_return:
                         raise SwarnaRuntimeError(
@@ -990,14 +1011,63 @@ class VM:
             )
         function = self.functions.get(name)
         if function is None:
+            value = self.env.get(name)
+            if isinstance(value, FunctionValue):
+                self._call_function_value(value, argument_count, ins)
+                return
             raise SwarnaNameError(
                 f"Undefined function '{name}'",
                 ins.span,
                 hint="Declare it first with `fn name(...) { ... }`.",
             )
+        self._call_with_arguments(function, argument_count, ins)
+
+    def _call_value(self, ins: Instruction) -> None:
+        argument_count = ins.arg
+        if not isinstance(argument_count, int) or argument_count < 0:
+            raise SwarnaRuntimeError(
+                "Invalid CALL_VALUE target",
+                ins.span,
+                hint="The bytecode compiler produced an invalid call.",
+            )
+        if len(self.stack) < argument_count + 1:
+            raise SwarnaRuntimeError(
+                "Stack underflow on CALL_VALUE",
+                ins.span,
+                hint="The bytecode compiler produced an invalid stack operation.",
+            )
+        arguments = [self._pop(ins) for _ in range(argument_count)]
+        arguments.reverse()
+        callee = self._pop(ins)
+        if not isinstance(callee, FunctionValue):
+            raise SwarnaTypeError(
+                f"Cannot call type '{value_type_name(callee)}'",
+                ins.span,
+                hint="Only function values can be called.",
+                category="not-callable",
+            )
+        self.stack.extend(arguments)
+        self._call_function_value(callee, argument_count, ins)
+
+    def _call_function_value(
+        self, value: FunctionValue, argument_count: int, ins: Instruction
+    ) -> None:
+        function_id = value.function_id
+        function = self.functions.get(function_id) if function_id else None
+        if function is None:
+            raise SwarnaRuntimeError(
+                "Invalid function value",
+                ins.span,
+                hint="The function value was not created by this program.",
+            )
+        self._call_with_arguments(function, argument_count, ins)
+
+    def _call_with_arguments(
+        self, function: FunctionInfo, argument_count: int, ins: Instruction
+    ) -> None:
         if argument_count != len(function.parameters):
             raise SwarnaRuntimeError(
-                f"Function '{name}' expects {len(function.parameters)} arguments, got {argument_count}",
+                f"Function '{function.name}' expects {len(function.parameters)} arguments, got {argument_count}",
                 ins.span,
                 hint="Pass the number of arguments in the function declaration.",
             )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from compiler.ast.nodes import (
+    AnonymousFunction,
     AssignmentStatement,
     BinaryExpression,
     BlockExpression,
@@ -59,6 +60,7 @@ class Compiler:
         self.try_depth = 0
         self.catch_depth = 0
         self.annotations: dict[str, TypeAnnotation] = {}
+        self.anonymous_count = 0
 
     def compile(self, program: Program) -> CompiledProgram:
         self.instructions = []
@@ -67,6 +69,7 @@ class Compiler:
         self.try_depth = 0
         self.catch_depth = 0
         self.annotations = {}
+        self.anonymous_count = 0
         for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
                 self.compile_function(stmt)
@@ -109,6 +112,39 @@ class Compiler:
             parameter_annotations=tuple(parameter.type_name for parameter in stmt.parameters),
             return_annotation=stmt.return_type,
         )
+
+    def _register_anonymous_function(self, expr: AnonymousFunction) -> str:
+        name = f"@lambda:{self.anonymous_count}"
+        self.anonymous_count += 1
+        saved_instructions = self.instructions
+        saved_loops = self.loop_stack
+        saved_try_depth = self.try_depth
+        saved_catch_depth = self.catch_depth
+        saved_annotations = self.annotations
+        self.instructions = []
+        self.loop_stack = []
+        self.try_depth = 0
+        self.catch_depth = 0
+        self.annotations = {}
+        try:
+            self.compile_expression(expr.body)
+            self.emit(Op.RETURN, span=expr.span)
+            instructions = tuple(self.instructions)
+        finally:
+            self.instructions = saved_instructions
+            self.loop_stack = saved_loops
+            self.try_depth = saved_try_depth
+            self.catch_depth = saved_catch_depth
+            self.annotations = saved_annotations
+        self.functions[name] = FunctionInfo(
+            name=name,
+            parameters=tuple(parameter.name.name for parameter in expr.parameters),
+            instructions=instructions,
+            span=expr.span,
+            parameter_annotations=tuple(parameter.type_name for parameter in expr.parameters),
+            return_annotation=expr.return_type,
+        )
+        return name
 
     def emit(self, op: Op, arg=None, span: SourceSpan | None = None) -> int:
         self.instructions.append(Instruction(op, arg, span=span))
@@ -426,6 +462,10 @@ class Compiler:
             self.compile_expression(expr.object)
             self.emit(Op.STRUCT_GET, expr.name.name, expr.span)
             return
+        if isinstance(expr, AnonymousFunction):
+            name = self._register_anonymous_function(expr)
+            self.emit(Op.FN_VALUE, name, expr.span)
+            return
         if isinstance(expr, VariantConstruction):
             if expr.value is not None:
                 self.compile_expression(expr.value)
@@ -457,6 +497,12 @@ class Compiler:
             self.emit(Op.INDEX, span=expr.index.span)
             return
         if isinstance(expr, CallExpression):
+            if not isinstance(expr.callee, Identifier):
+                self.compile_expression(expr.callee)
+                for argument in expr.arguments:
+                    self.compile_expression(argument)
+                self.emit(Op.CALL_VALUE, len(expr.arguments), expr.span)
+                return
             if expr.callee.name == "print":
                 if not expr.arguments:
                     raise RuntimeError("`print` expects at least one argument")

@@ -75,6 +75,8 @@ class Op(Enum):
     ITER_NEXT = auto()
     ITER_END = auto()
     CALL = auto()
+    FN_VALUE = auto()
+    CALL_VALUE = auto()
     RETURN = auto()
     HALT = auto()
 

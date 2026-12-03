@@ -3,7 +3,7 @@ import unittest
 from compiler.ast.nodes import TypeAnnotation
 from compiler.semantic.checker import Type, type_of_value
 from runtime.values import FunctionValue, format_value, value_type_name
-from swarna.__main__ import run_source
+from swarna.__main__ import run_source, run_vm_source
 
 
 class TestFunctionValues(unittest.TestCase):
@@ -100,6 +100,43 @@ class TestInterpreterFunctionValues(unittest.TestCase):
             "let f = fn(x: Int) -> Int { x } print(f(1)) print(f(2)) print(f(3))"
         )
         self.assertEqual(output, "1\n2\n3")
+
+
+class TestVmFunctionValues(unittest.TestCase):
+    def test_vm_calls_bound_function_value(self):
+        output = run_vm_source("let f = fn(x: Int) -> Int { x + 1 } print(f(2))")
+        self.assertEqual(output, "3")
+
+    def test_vm_immediate_call(self):
+        output = run_vm_source("print(fn(x: Int) -> Int { x + 1 }(2))")
+        self.assertEqual(output, "3")
+
+    def test_vm_passes_function_value(self):
+        output = run_vm_source(
+            "fn apply(f: Function[Int, Int], x: Int) -> Int { return f(x) } "
+            "let inc = fn(x: Int) -> Int { x + 1 } "
+            "print(apply(inc, 2))"
+        )
+        self.assertEqual(output, "3")
+
+    def test_vm_returns_function_value(self):
+        output = run_vm_source(
+            "fn make() -> Function[Int, Int] { "
+            "return fn(x: Int) -> Int { x + 2 } "
+            "} "
+            "print(make()(1))"
+        )
+        self.assertEqual(output, "3")
+
+    def test_vm_function_value_in_list(self):
+        output = run_vm_source(
+            "let fs = [fn(x: Int) -> Int { x }] print(fs[0](3))"
+        )
+        self.assertEqual(output, "3")
+
+    def test_vm_printing_function_value(self):
+        output = run_vm_source("let f = fn(x: Int) -> Int { x } print(f)")
+        self.assertEqual(output, "<function>")
 
 
 if __name__ == "__main__":

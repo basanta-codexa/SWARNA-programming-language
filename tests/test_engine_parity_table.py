@@ -121,6 +121,29 @@ CASES: dict[str, str] = {
         "let n = match Box.Value(7) { Value(v) => v + 1 } "
         "print(n)"
     ),
+    "function_value_bound_call": (
+        "let f = fn(x: Int) -> Int { x + 1 } print(f(2))"
+    ),
+    "function_value_immediate_call": (
+        "print(fn(x: Int) -> Int { x + 1 }(2))"
+    ),
+    "function_value_as_argument": (
+        "fn apply(f: Function[Int, Int], x: Int) -> Int { return f(x) } "
+        "let inc = fn(x: Int) -> Int { x + 1 } "
+        "print(apply(inc, 2))"
+    ),
+    "function_value_as_return_value": (
+        "fn make() -> Function[Int, Int] { "
+        "return fn(x: Int) -> Int { x + 2 } "
+        "} "
+        "print(make()(1))"
+    ),
+    "function_value_in_list": (
+        "let fs = [fn(x: Int) -> Int { x }] print(fs[0](3))"
+    ),
+    "function_value_printing": (
+        "let f = fn(x: Int) -> Int { x } print(f)"
+    ),
 }
 
 
