@@ -51,7 +51,7 @@ from compiler.ast.nodes import (
 )
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError
-from runtime.values import UNIT, format_literal
+from runtime.values import UNIT, FunctionValue, format_literal
 
 
 @dataclass(frozen=True)
@@ -250,6 +250,13 @@ def type_of_value(value: object) -> Type:
                 return Type.map_of(Type.UNKNOWN, Type.UNKNOWN)
             key_type, value_type = unified_key, unified_value
         return Type.map_of(key_type, value_type)
+    if isinstance(value, FunctionValue):
+        return Type.function_of(
+            *(type_from_annotation(annotation) for annotation in value.parameter_annotations),
+            type_from_annotation(value.return_annotation)
+            if value.return_annotation is not None
+            else Type.UNKNOWN,
+        )
     return Type.UNKNOWN
 
 
@@ -1624,10 +1631,14 @@ class TypeChecker:
         saved_env = self.env
         saved_assigned = self.assigned
         saved_declared = self.declared_names
+        saved_function_depth = self.function_depth
+        saved_return_type = self.current_return_type
         captured: SwarnaSemanticError | None = None
         self.env = local_env
         self.assigned = set(local_env)
         self.declared_names = set(local_env)
+        self.function_depth += 1
+        self.current_return_type = return_type
         try:
             body_type = self.check_expression(expr.body)
         except SwarnaSemanticError as error:
@@ -1639,6 +1650,8 @@ class TypeChecker:
             self.env = saved_env
             self.assigned = saved_assigned
             self.declared_names = saved_declared
+            self.function_depth = saved_function_depth
+            self.current_return_type = saved_return_type
         if captured is not None:
             found = re.search(r"'([^']+)'", captured.message)
             name = found.group(1) if found else "outer name"

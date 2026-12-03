@@ -34,7 +34,19 @@ class EnumValue:
     payload: "Value | None"
 
 
-Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue
+@dataclass(frozen=True)
+class FunctionValue:
+    """A callable function value with no captured environment."""
+
+    parameters: tuple[str, ...]
+    parameter_annotations: tuple[TypeAnnotation | None, ...]
+    return_annotation: TypeAnnotation | None
+    body: object
+    name: str = "<anonymous>"
+    span: SourceSpan | None = None
+
+
+Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue | FunctionValue
 
 CYCLE_MARKER = "<cycle>"
 
@@ -246,6 +258,8 @@ def value_type_name(value: Value) -> str:
         return value.name
     if isinstance(value, EnumValue):
         return value.enum_name
+    if isinstance(value, FunctionValue):
+        return "Function"
     return type(value).__name__
 
 
@@ -305,6 +319,8 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
             return f"{label}({_format_item(value.payload, _seen)})"
         finally:
             _seen.discard(marker)
+    if isinstance(value, FunctionValue):
+        return "<function>"
     if type(value) is int:
         try:
             if _int_digit_count(value) > MAX_INT_DIGITS:

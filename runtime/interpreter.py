@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable
 
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
 from runtime.csv import read_csv_data
@@ -27,6 +27,7 @@ from runtime.values import (
     MAP_MUTATION_HINT,
     MAP_MUTATION_MESSAGE,
     EnumValue,
+    FunctionValue,
     StructValue,
     require_enum,
     struct_get,
@@ -442,7 +443,94 @@ class Interpreter:
             self.eval_statement(stmt)
         return self.eval_expression(block.value)
 
+    @staticmethod
+    def _as_function(value: FunctionValue) -> Function:
+        return Function(
+            name=value.name,
+            parameters=value.parameters,
+            body=value.body,
+            span=value.span,
+            parameter_annotations=value.parameter_annotations,
+            return_annotation=value.return_annotation,
+        )
+
+    def _invoke_function(self, function: Function, expr: CallExpression) -> Value:
+        if len(expr.arguments) != len(function.parameters):
+            raise SwarnaRuntimeError(
+                f"Function '{function.name}' expects {len(function.parameters)} arguments, got {len(expr.arguments)}",
+                expr.span,
+                hint="Pass the number of arguments in the function declaration.",
+            )
+        arguments = [self.eval_expression(argument) for argument in expr.arguments]
+        coerced_arguments = []
+        for index, (arg, param_ann) in enumerate(zip(arguments, function.parameter_annotations), start=1):
+            if param_ann is not None and param_ann.name == "Float" and not param_ann.arguments and type(arg) is int:
+                coerced_arguments.append(float(arg))
+            else:
+                coerced_arguments.append(arg)
+        arguments = coerced_arguments
+        if self.call_depth >= self.max_call_depth:
+            raise SwarnaRuntimeError(
+                f"Maximum call depth of {self.max_call_depth} exceeded",
+                expr.span,
+                hint="Check for infinite recursion.",
+            )
+        saved_env = self.env
+        saved_constant = self.constant
+        saved_annotations = self.annotations
+        local_env = dict(self.global_env)
+        local_constant = dict(self.global_constant)
+        local_annotations = dict(self.global_annotations)
+        for parameter, value, annotation in zip(
+            function.parameters, arguments, function.parameter_annotations
+        ):
+            local_env[parameter] = value
+            local_constant[parameter] = False
+            if annotation is not None:
+                local_annotations[parameter] = annotation
+            else:
+                local_annotations.pop(parameter, None)
+        self.env = local_env
+        self.constant = local_constant
+        self.annotations = local_annotations
+        self.call_depth += 1
+        try:
+            try:
+                result = self.eval_expression(function.body)
+            except _ReturnSignal as signal:
+                result = signal.value
+            ret_ann = function.return_annotation
+            if ret_ann is not None and ret_ann.name == "Float" and not ret_ann.arguments and type(result) is int:
+                result = float(result)
+            return result
+        finally:
+            self.call_depth -= 1
+            self.env = saved_env
+            self.constant = saved_constant
+            self.annotations = saved_annotations
+
     def eval_call(self, expr: CallExpression) -> Value:
+        if isinstance(expr.callee, Identifier):
+            binding = self.env.get(expr.callee.name)
+            if isinstance(binding, FunctionValue):
+                return self._invoke_function(self._as_function(binding), expr)
+            if binding is not None:
+                raise SwarnaTypeError(
+                    f"Cannot call '{expr.callee.name}' of type {value_type_name(binding)}",
+                    expr.callee.span,
+                    "Only function values can be called.",
+                    category="not-callable",
+                )
+        else:
+            callee = self.eval_expression(expr.callee)
+            if isinstance(callee, FunctionValue):
+                return self._invoke_function(self._as_function(callee), expr)
+            raise SwarnaTypeError(
+                f"Cannot call type '{value_type_name(callee)}'",
+                expr.callee.span,
+                "Only function values can be called.",
+                category="not-callable",
+            )
         if expr.callee.name == "print":
             if not expr.arguments:
                 raise SwarnaRuntimeError(
@@ -766,59 +854,7 @@ class Interpreter:
                 expr.callee.span,
                 hint="Declare it first with `fn name(...) { ... }`.",
             )
-        if len(expr.arguments) != len(function.parameters):
-            raise SwarnaRuntimeError(
-                f"Function '{function.name}' expects {len(function.parameters)} arguments, got {len(expr.arguments)}",
-                expr.span,
-                hint="Pass the number of arguments in the function declaration.",
-            )
-        arguments = [self.eval_expression(argument) for argument in expr.arguments]
-        coerced_arguments = []
-        for index, (arg, param_ann) in enumerate(zip(arguments, function.parameter_annotations), start=1):
-            if param_ann is not None and param_ann.name == "Float" and not param_ann.arguments and type(arg) is int:
-                coerced_arguments.append(float(arg))
-            else:
-                coerced_arguments.append(arg)
-        arguments = coerced_arguments
-        if self.call_depth >= self.max_call_depth:
-            raise SwarnaRuntimeError(
-                f"Maximum call depth of {self.max_call_depth} exceeded",
-                expr.span,
-                hint="Check for infinite recursion.",
-            )
-        saved_env = self.env
-        saved_constant = self.constant
-        saved_annotations = self.annotations
-        local_env = dict(self.global_env)
-        local_constant = dict(self.global_constant)
-        local_annotations = dict(self.global_annotations)
-        for parameter, value, annotation in zip(
-            function.parameters, arguments, function.parameter_annotations
-        ):
-            local_env[parameter] = value
-            local_constant[parameter] = False
-            if annotation is not None:
-                local_annotations[parameter] = annotation
-            else:
-                local_annotations.pop(parameter, None)
-        self.env = local_env
-        self.constant = local_constant
-        self.annotations = local_annotations
-        self.call_depth += 1
-        try:
-            try:
-                result = self.eval_expression(function.body)
-            except _ReturnSignal as signal:
-                result = signal.value
-            ret_ann = function.return_annotation
-            if ret_ann is not None and ret_ann.name == "Float" and not ret_ann.arguments and type(result) is int:
-                result = float(result)
-            return result
-        finally:
-            self.call_depth -= 1
-            self.env = saved_env
-            self.constant = saved_constant
-            self.annotations = saved_annotations
+        return self._invoke_function(function, expr)
 
     def _eval_match(self, expr: MatchExpression) -> Value:
         subject = require_enum(self.eval_expression(expr.subject), expr.subject.span)
@@ -903,6 +939,16 @@ class Interpreter:
         if isinstance(expr, FieldAccess):
             return struct_get(
                 self.eval_expression(expr.object), expr.name.name, expr.span
+            )
+        if isinstance(expr, AnonymousFunction):
+            return FunctionValue(
+                parameters=tuple(parameter.name.name for parameter in expr.parameters),
+                parameter_annotations=tuple(
+                    parameter.type_name for parameter in expr.parameters
+                ),
+                return_annotation=expr.return_type,
+                body=expr.body,
+                span=expr.span,
             )
         if isinstance(expr, VariantConstruction):
             payload = (
