@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable
 
-from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
 from compiler.semantic.checker import BUILTIN_NAMES
@@ -79,6 +79,7 @@ class Interpreter:
         self.constant: dict[str, bool] = self.global_constant
         self.annotations: dict[str, TypeAnnotation] = self.global_annotations
         self.functions: dict[str, Function] = {}
+        self.methods: dict[tuple[str, str], Function] = {}
         self.output: list[Value] = []
         self.print_hook: Callable[[Value], None] | None = None
         self.inferred_types: dict[int, TypeAnnotation] = {}
@@ -90,6 +91,7 @@ class Interpreter:
         self.env = self.global_env
         self.constant = self.global_constant
         self.annotations = self.global_annotations
+        self.methods = {}
         seen: set[str] = set()
         for stmt in program.statements:
             if not isinstance(stmt, FunctionDeclaration):
@@ -127,6 +129,27 @@ class Interpreter:
                 return_annotation=stmt.return_type,
             )
         for stmt in program.statements:
+            if not isinstance(stmt, ImplDeclaration):
+                continue
+            for method in stmt.methods:
+                key = (stmt.type_name.name, method.name.name)
+                if key in self.methods:
+                    raise SwarnaRuntimeError(
+                        f"Duplicate method '{method.name.name}' for type '{stmt.type_name.name}'",
+                        method.name.span,
+                        hint="Give each method a unique name for its type.",
+                    )
+                self.methods[key] = Function(
+                    name=f"@method:{stmt.type_name.name}:{method.name.name}",
+                    parameters=tuple(parameter.name.name for parameter in method.parameters),
+                    body=method.body,
+                    span=method.span,
+                    parameter_annotations=tuple(
+                        parameter.type_name for parameter in method.parameters
+                    ),
+                    return_annotation=method.return_type,
+                )
+        for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
                 continue
             self.eval_statement(stmt)
@@ -151,7 +174,7 @@ class Interpreter:
         return output
 
     def eval_statement(self, stmt: Statement) -> None:
-        if isinstance(stmt, (StructDeclaration, EnumDeclaration)):
+        if isinstance(stmt, (StructDeclaration, EnumDeclaration, ImplDeclaration)):
             return
         if isinstance(stmt, FieldAssignment):
             root = self._field_root(stmt.target)
@@ -478,14 +501,20 @@ class Interpreter:
             captures=value.captures,
         )
 
-    def _invoke_function(self, function: Function, expr: CallExpression) -> Value:
-        if len(expr.arguments) != len(function.parameters):
+    def _invoke_function(
+        self,
+        function: Function,
+        expr: CallExpression,
+        arguments: list[Value] | None = None,
+    ) -> Value:
+        if arguments is None:
+            arguments = [self.eval_expression(argument) for argument in expr.arguments]
+        if len(arguments) != len(function.parameters):
             raise SwarnaRuntimeError(
-                f"Function '{function.name}' expects {len(function.parameters)} arguments, got {len(expr.arguments)}",
+                f"Function '{function.name}' expects {len(function.parameters)} arguments, got {len(arguments)}",
                 expr.span,
                 hint="Pass the number of arguments in the function declaration.",
             )
-        arguments = [self.eval_expression(argument) for argument in expr.arguments]
         coerced_arguments = []
         for index, (arg, param_ann) in enumerate(zip(arguments, function.parameter_annotations), start=1):
             if param_ann is not None and param_ann.name == "Float" and not param_ann.arguments and type(arg) is int:
@@ -514,7 +543,9 @@ class Interpreter:
             function.parameters, arguments, function.parameter_annotations
         ):
             local_env[parameter] = value
-            local_constant[parameter] = False
+            local_constant[parameter] = (
+                parameter == "self" and function.name.startswith("@method:")
+            )
             if annotation is not None:
                 local_annotations[parameter] = annotation
             else:
@@ -538,7 +569,24 @@ class Interpreter:
             self.constant = saved_constant
             self.annotations = saved_annotations
 
+    def _call_method(self, expr: CallExpression) -> Value:
+        receiver = self.eval_expression(expr.callee.object)
+        type_name = value_type_name(receiver)
+        name = expr.callee.name.name
+        method = self.methods.get((type_name, name))
+        if method is None:
+            raise SwarnaRuntimeError(
+                f"Type '{type_name}' has no method '{name}'",
+                expr.callee.span,
+                hint="Declare the method in an impl block, or call a different method.",
+                category="unknown-method",
+            )
+        arguments = [receiver] + [self.eval_expression(argument) for argument in expr.arguments]
+        return self._invoke_function(method, expr, arguments)
+
     def eval_call(self, expr: CallExpression) -> Value:
+        if isinstance(expr.callee, FieldAccess):
+            return self._call_method(expr)
         if isinstance(expr.callee, Identifier):
             binding = self.env.get(expr.callee.name)
             if isinstance(binding, Cell):
