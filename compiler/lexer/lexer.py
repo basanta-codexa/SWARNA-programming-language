@@ -158,6 +158,8 @@ class Lexer:
                 return Token(TokenType.KEYWORD_STRUCT, value, line, column)
             if value == "enum":
                 return Token(TokenType.KEYWORD_ENUM, value, line, column)
+            if value == "impl":
+                return Token(TokenType.KEYWORD_IMPL, value, line, column)
             if value == "match":
                 return Token(TokenType.KEYWORD_MATCH, value, line, column)
             if value == "and":

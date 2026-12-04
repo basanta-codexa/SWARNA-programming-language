@@ -1,4 +1,4 @@
-from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
@@ -103,6 +103,8 @@ class Parser:
             return self.parse_struct_declaration()
         if self.current.type == TokenType.KEYWORD_ENUM:
             return self.parse_enum_declaration()
+        if self.current.type == TokenType.KEYWORD_IMPL:
+            return self.parse_impl_declaration()
         if self.current.type == TokenType.KEYWORD_MATCH:
             token = self.current
             return ExpressionStatement(expression=self.parse_match_expression(), span=token.span)
@@ -113,7 +115,7 @@ class Parser:
         raise SwarnaSyntaxError(
             "Expected statement",
             self.current.span,
-            hint="Expected `let`, `const`, `fn`, `struct`, `enum`, `if`, `while`, `for`, `break`, `continue`, `return`, `throw`, `try`, `print`, an assignment, or a function call.",
+            hint="Expected `let`, `const`, `fn`, `struct`, `enum`, `impl`, `if`, `while`, `for`, `break`, `continue`, `return`, `throw`, `try`, `print`, an assignment, or a function call.",
         )
 
     def parse_assignment_or_expression_statement(
@@ -370,6 +372,43 @@ class Parser:
             hint="Close the enum declaration with `}`.",
         )
         return EnumDeclaration(name=name, variants=variants, span=keyword.span)
+
+    def parse_impl_declaration(self) -> ImplDeclaration:
+        keyword = self.current
+        self._expect(
+            TokenType.KEYWORD_IMPL,
+            "Expected 'impl'",
+            hint="Write `impl Type { fn method(self) -> Int { ... } }`.",
+        )
+        name_token = self.current
+        name_value = self._expect_identifier(
+            "a type name",
+            "Expected type name after 'impl'",
+            "Write `impl Type { ... }` with a declared struct or enum name.",
+        )
+        name = Identifier(name_value, span=name_token.span)
+        self._expect(
+            TokenType.LBRACE,
+            "Expected '{' after impl type name",
+            hint="Method declarations go inside braces, as in `impl Type { fn method(self) -> Int { ... } }`.",
+        )
+        methods: list[FunctionDeclaration] = []
+        while self.current.type not in (TokenType.RBRACE, TokenType.EOF):
+            if self.current.type != TokenType.KEYWORD_FN:
+                raise SwarnaSyntaxError(
+                    "Expected 'fn' in impl block",
+                    self.current.span,
+                    hint="Only method declarations go inside an impl block.",
+                )
+            methods.append(self.parse_function_declaration())
+            while self.current.type == TokenType.SEMICOLON:
+                self._advance()
+        self._expect(
+            TokenType.RBRACE,
+            "Expected '}' after impl methods",
+            hint="Close the impl block with `}`.",
+        )
+        return ImplDeclaration(type_name=name, methods=methods, span=keyword.span)
 
     def parse_variant_construction(self, enum_name: Identifier) -> VariantConstruction:
         self._expect(

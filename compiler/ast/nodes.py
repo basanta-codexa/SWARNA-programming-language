@@ -121,6 +121,13 @@ class StructDeclaration:
 
 
 @dataclass(frozen=True)
+class ImplDeclaration:
+    type_name: Identifier
+    methods: list["FunctionDeclaration"]
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
 class StructConstruction:
     name: Identifier
     fields: list[tuple[Identifier, Expression]]
@@ -309,7 +316,7 @@ class FunctionDeclaration:
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration | EnumDeclaration
+Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration | EnumDeclaration | ImplDeclaration
 
 
 @dataclass(frozen=True)

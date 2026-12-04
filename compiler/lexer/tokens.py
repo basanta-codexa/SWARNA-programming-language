@@ -24,6 +24,7 @@ class TokenType(Enum):
     KEYWORD_FN = auto()
     KEYWORD_STRUCT = auto()
     KEYWORD_ENUM = auto()
+    KEYWORD_IMPL = auto()
     KEYWORD_MATCH = auto()
     KEYWORD_AND = auto()
     KEYWORD_OR = auto()
