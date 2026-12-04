@@ -21,6 +21,7 @@ from compiler.ast.nodes import (
     Identifier,
     IfExpression,
     IfStatement,
+    ImplDeclaration,
     IndexAssignmentStatement,
     IndexExpression,
     IntegerLiteral,
@@ -281,6 +282,8 @@ class TypeChecker:
         self.expression_types: dict[int, TypeAnnotation] = {}
         self.declared_names: set[str] = set()
         self.captured_const_names: set[str] = set()
+        self.methods: dict[str, dict[str, FunctionSignature]] = {}
+        self.self_type: Type | None = None
         self.structs: dict[str, dict[str, Type]] = {}
         self.enums: dict[str, dict[str, Type | None]] = {}
         self.block_depth = 0
@@ -298,20 +301,26 @@ class TypeChecker:
         self.expression_types = {}
         self.declared_names = set()
         self.captured_const_names = set()
+        self.methods = {}
+        self.self_type = None
         self.block_depth = 0
         try:
             self._register_enum_names(program)
             self._declare_structs(program)
             self._resolve_enum_variants(program)
             self._declare_functions(program)
+            self._declare_methods(program)
             self._infer_function_returns(program)
             for stmt in program.statements:
-                if isinstance(stmt, FunctionDeclaration):
+                if isinstance(stmt, (FunctionDeclaration, ImplDeclaration)):
                     continue
                 self.check_statement(stmt)
             for stmt in program.statements:
                 if isinstance(stmt, FunctionDeclaration):
                     self.check_function(stmt)
+            for stmt in program.statements:
+                if isinstance(stmt, ImplDeclaration):
+                    self.check_impl(stmt)
         except SwarnaSemanticError:
             self.env = saved_env
             self.functions = saved_functions
@@ -440,6 +449,70 @@ class TypeChecker:
                 span=stmt.name.span,
             )
 
+    def _declare_methods(self, program: Program) -> None:
+        for stmt in program.statements:
+            if not isinstance(stmt, ImplDeclaration):
+                continue
+            type_name = stmt.type_name.name
+            if type_name not in self.structs and type_name not in self.enums:
+                self._error(
+                    f"Cannot define methods on undeclared type '{type_name}'",
+                    stmt.type_name.span,
+                    "Declare a struct or enum with that name first.",
+                    category="invalid-method-receiver",
+                )
+            table = self.methods.setdefault(type_name, {})
+            for method in stmt.methods:
+                name = method.name.name
+                if name in table:
+                    self._error(
+                        f"Duplicate method '{name}' for type '{type_name}'",
+                        method.name.span,
+                        "Give each method a unique name for its type.",
+                        category="duplicate-method",
+                    )
+                if not method.parameters or method.parameters[0].name.name != "self":
+                    self._error(
+                        f"Method '{name}' must declare 'self' as its first parameter",
+                        method.name.span,
+                        "Write `fn name(self, ...) -> Type { ... }` inside the impl block.",
+                        category="self-outside-method",
+                    )
+                if method.parameters[0].type_name is not None:
+                    self._error(
+                        "Method receiver 'self' cannot have a type annotation",
+                        method.parameters[0].name.span,
+                        "The impl type is the receiver type; remove the annotation.",
+                        category="self-outside-method",
+                    )
+                parameter_types: list[Type] = []
+                parameter_names: set[str] = set()
+                for parameter in method.parameters[1:]:
+                    parameter_name = parameter.name.name
+                    if parameter_name in parameter_names:
+                        self._error(
+                            f"Duplicate parameter '{parameter_name}' in method '{name}'",
+                            parameter.name.span,
+                            "Use a different name for each parameter.",
+                        )
+                    if parameter_name == "self":
+                        self._error(
+                            "Parameter 'self' is reserved for the receiver",
+                            parameter.name.span,
+                            "Use a different parameter name.",
+                            category="self-outside-method",
+                        )
+                    parameter_names.add(parameter_name)
+                    parameter_types.append(
+                        self._resolve_type(parameter.type_name, Type.UNKNOWN)
+                    )
+                table[name] = FunctionSignature(
+                    name=name,
+                    parameters=tuple(parameter_types),
+                    return_type=self._resolve_type(method.return_type, None),
+                    span=method.name.span,
+                )
+
     def _infer_function_returns(self, program: Program) -> None:
         """Infer unannotated return types to a fixed point.
 
@@ -535,6 +608,68 @@ class TypeChecker:
             self.return_types = saved_return_types
             self.assigned = saved_assigned
 
+    def check_impl(self, stmt: ImplDeclaration) -> None:
+        receiver_type = Type(stmt.type_name.name)
+        for method in stmt.methods:
+            signature = self.methods[stmt.type_name.name][method.name.name]
+            saved_env = self.env
+            saved_function_depth = self.function_depth
+            saved_current_return = self.current_return_type
+            saved_return_types = self.return_types
+            saved_assigned = self.assigned
+            saved_self_type = self.self_type
+            self.env = dict(self.env)
+            self.env["self"] = Binding(
+                receiver_type,
+                constant=True,
+                span=method.parameters[0].name.span,
+            )
+            self.assigned.add("self")
+            self.self_type = receiver_type
+            self.function_depth += 1
+            self.current_return_type = signature.return_type
+            self.return_types = []
+            try:
+                for parameter, parameter_type in zip(
+                    method.parameters[1:], signature.parameters
+                ):
+                    if parameter.name.name in self.functions:
+                        self._error(
+                            f"Parameter '{parameter.name.name}' conflicts with a function name",
+                            parameter.name.span,
+                            "Use a different parameter name.",
+                        )
+                    if parameter.name.name in BUILTIN_NAMES:
+                        self._error(
+                            f"Parameter '{parameter.name.name}' conflicts with a built-in name",
+                            parameter.name.span,
+                            "Use a different parameter name.",
+                        )
+                    self.env[parameter.name.name] = Binding(
+                        parameter_type,
+                        constant=False,
+                        span=parameter.name.span,
+                    )
+                    self.assigned.add(parameter.name.name)
+                body_type = self.check_expression(method.body)
+                if signature.return_type is not None and not self._is_assignable(
+                    signature.return_type, body_type
+                ):
+                    self._error(
+                        f"Method '{method.name.name}' declares {signature.return_type.label} "
+                        f"but its body produces {body_type.label}",
+                        method.body.span if method.body.span is not None else method.span,
+                        "Make the final expression match the declared return type.",
+                        category="return-type-mismatch",
+                    )
+            finally:
+                self.env = saved_env
+                self.function_depth = saved_function_depth
+                self.current_return_type = saved_current_return
+                self.return_types = saved_return_types
+                self.assigned = saved_assigned
+                self.self_type = saved_self_type
+
     def _resolve_type(self, type_name: TypeAnnotation | None, default: Type | None) -> Type | None:
         if type_name is None:
             return default
@@ -613,6 +748,14 @@ class TypeChecker:
                     "Move the declaration outside the block or function.",
                 )
             return
+        if isinstance(stmt, ImplDeclaration):
+            if self.block_depth or self.function_depth:
+                self._error(
+                    "Impl blocks are only allowed at the top level",
+                    stmt.span,
+                    "Move the impl block outside the block or function.",
+                )
+            return
         if isinstance(stmt, FunctionDeclaration):
             self._error(
                 "Function declarations are only allowed at the top level",
@@ -678,7 +821,9 @@ class TypeChecker:
                         f"Cannot assign to field of const binding '{stmt.target.object.name}'",
                         stmt.target.span,
                         "Change the binding to `let` if the field needs to change.",
-                        category="immutable-capture"
+                        category="immutable-self"
+                        if stmt.target.object.name == "self" and self.self_type is not None
+                        else "immutable-capture"
                         if stmt.target.object.name in self.captured_const_names
                         else "immutable",
                     )
@@ -720,7 +865,11 @@ class TypeChecker:
                     f"Cannot assign to const binding '{name}'",
                     stmt.name.span,
                     "Change the binding to `let` if it needs to be reassigned.",
-                    category="immutable-capture" if name in self.captured_const_names else None,
+                    category="immutable-self"
+                    if name == "self" and self.self_type is not None
+                    else "immutable-capture"
+                    if name in self.captured_const_names
+                    else None,
                 )
             if not self._is_assignable(binding.type, value_type):
                 self._error(
@@ -1193,6 +1342,8 @@ class TypeChecker:
                         category="not-callable",
                     )
             else:
+                if isinstance(expr.callee, FieldAccess):
+                    return self._check_method_call(expr)
                 callee_type = self.check_expression(expr.callee)
                 if callee_type is Type.UNKNOWN:
                     return Type.UNKNOWN
@@ -1670,6 +1821,49 @@ class TypeChecker:
                 category="return-type-mismatch",
             )
         return Type.function_of(*parameter_types, return_type)
+
+    def _check_method_call(self, expr: CallExpression) -> Type:
+        receiver_type = self.check_expression(expr.callee.object)
+        name = expr.callee.name.name
+        if (
+            receiver_type.name not in self.structs
+            and receiver_type.name not in self.enums
+        ):
+            self._error(
+                f"Cannot call method '{name}' on type '{receiver_type.label}'",
+                expr.callee.object.span,
+                "Methods are defined on declared structs and enums only.",
+                category="invalid-method-receiver",
+            )
+        signature = self.methods.get(receiver_type.name, {}).get(name)
+        if signature is None:
+            self._error(
+                f"Type '{receiver_type.label}' has no method '{name}'",
+                expr.callee.span,
+                "Declare the method in an impl block, or call a different method.",
+                category="unknown-method",
+            )
+        if len(expr.arguments) != len(signature.parameters):
+            self._error(
+                f"Method '{name}' expects {len(signature.parameters)} arguments, "
+                f"got {len(expr.arguments)}",
+                expr.span,
+                "Pass the number of arguments in the method declaration.",
+                category="arity-mismatch",
+            )
+        for index, (argument, parameter_type) in enumerate(
+            zip(expr.arguments, signature.parameters), start=1
+        ):
+            argument_type = self.check_expression(argument)
+            if not self._is_assignable(parameter_type, argument_type):
+                self._error(
+                    f"Argument {index} of method '{name}' must be {parameter_type.label}, "
+                    f"got {argument_type.label}",
+                    argument.span,
+                    "Pass a value of the declared parameter type.",
+                    category="argument-type-mismatch",
+                )
+        return signature.return_type if signature.return_type is not None else Type.UNKNOWN
 
     def _check_function_value_call(
         self, expr: "CallExpression", function_type: Type

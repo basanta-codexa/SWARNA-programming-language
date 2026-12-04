@@ -161,6 +161,11 @@ class DiagnosticCode(str, Enum):
     RETURN_TYPE_MISMATCH = "E0221"
     IMMUTABLE_CAPTURE = "E0222"
     UNSUPPORTED_CAPTURE = "E0223"
+    DUPLICATE_METHOD = "E0224"
+    UNKNOWN_METHOD = "E0225"
+    INVALID_METHOD_RECEIVER = "E0226"
+    SELF_OUTSIDE_METHOD = "E0227"
+    IMMUTABLE_SELF = "E0228"
 
     @classmethod
     def for_diagnostic(
@@ -198,6 +203,11 @@ class DiagnosticCode(str, Enum):
             "return-type-mismatch": cls.RETURN_TYPE_MISMATCH,
             "immutable-capture": cls.IMMUTABLE_CAPTURE,
             "unsupported-capture": cls.UNSUPPORTED_CAPTURE,
+            "duplicate-method": cls.DUPLICATE_METHOD,
+            "unknown-method": cls.UNKNOWN_METHOD,
+            "invalid-method-receiver": cls.INVALID_METHOD_RECEIVER,
+            "self-outside-method": cls.SELF_OUTSIDE_METHOD,
+            "immutable-self": cls.IMMUTABLE_SELF,
         }
         if category in enum_categories:
             return enum_categories[category]

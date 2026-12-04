@@ -1,6 +1,6 @@
 # ADR 0006: Methods on structs
 
-**Status:** Accepted; parsing implemented (checker and runtimes pending)
+**Status:** Accepted; parser and checker implemented (runtimes pending)
 
 **Date:** 2026-12-04
 

@@ -260,6 +260,11 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "RETURN_TYPE_MISMATCH": "E0221",
                 "IMMUTABLE_CAPTURE": "E0222",
                 "UNSUPPORTED_CAPTURE": "E0223",
+                "DUPLICATE_METHOD": "E0224",
+                "UNKNOWN_METHOD": "E0225",
+                "INVALID_METHOD_RECEIVER": "E0226",
+                "SELF_OUTSIDE_METHOD": "E0227",
+                "IMMUTABLE_SELF": "E0228",
             },
         )
 
