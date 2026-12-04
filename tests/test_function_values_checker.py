@@ -73,10 +73,22 @@ class TestFunctionValueChecking(unittest.TestCase):
     def test_local_binding_inside_body_is_allowed(self):
         checked("let f = fn(x: Int) -> Int { let y = x + 1 y }")
 
-    def test_capture_is_rejected(self):
+    def test_capture_of_visible_binding_is_allowed(self):
+        checked("let a = 1 let f = fn(x: Int) -> Int { x + a }")
+
+    def test_capture_of_const_is_read_only(self):
+        checked("const a = 1 let f = fn(x: Int) -> Int { x + a }")
+
+    def test_writing_to_captured_const_is_rejected(self):
         self.assert_error(
-            "let a = 1 let f = fn(x: Int) -> Int { x + a }",
-            DiagnosticCode.UNSUPPORTED_CAPTURE,
+            "const a = 1 let f = fn() -> Int { a = 2 a }",
+            DiagnosticCode.IMMUTABLE_CAPTURE,
+        )
+
+    def test_undefined_name_in_body_is_still_an_error(self):
+        self.assert_error(
+            "let f = fn(x: Int) -> Int { x + missing }",
+            DiagnosticCode.UNDEFINED_NAME,
         )
 
     def test_wrong_arity(self):

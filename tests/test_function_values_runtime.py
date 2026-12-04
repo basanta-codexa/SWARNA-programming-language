@@ -102,6 +102,88 @@ class TestInterpreterFunctionValues(unittest.TestCase):
         self.assertEqual(output, "1\n2\n3")
 
 
+class TestInterpreterCaptures(unittest.TestCase):
+    def test_capture_of_outer_binding(self):
+        output = run_source(
+            "let multiplier = 5 "
+            "let multiply = fn(x: Int) -> Int { x * multiplier } "
+            "print(multiply(10))"
+        )
+        self.assertEqual(output, "50")
+
+    def test_capture_observes_later_writes(self):
+        output = run_source(
+            "let n = 1 let read = fn() -> Int { n } n = 9 print(read())"
+        )
+        self.assertEqual(output, "9")
+
+    def test_shared_mutable_capture(self):
+        output = run_source(
+            "let n = 1 "
+            "let bump = fn() -> Int { n = n + 1 n } "
+            "let read = fn() -> Int { n } "
+            "print(bump()) print(bump()) print(read())"
+        )
+        self.assertEqual(output, "2\n3\n3")
+
+    def test_const_capture_is_read_only(self):
+        output = run_source(
+            "const c = 7 let f = fn(x: Int) -> Int { x + c } print(f(3))"
+        )
+        self.assertEqual(output, "10")
+
+    def test_nested_closure_captures_outer_parameter(self):
+        output = run_source(
+            "let a = 1 "
+            "let make = fn(x: Int) -> Function[Int, Int] { "
+            "return fn(y: Int) -> Int { x + y + a } "
+            "} "
+            "print(make(10)(1))"
+        )
+        self.assertEqual(output, "12")
+
+
+class TestVmCaptures(unittest.TestCase):
+    def test_vm_capture_of_outer_binding(self):
+        output = run_vm_source(
+            "let multiplier = 5 "
+            "let multiply = fn(x: Int) -> Int { x * multiplier } "
+            "print(multiply(10))"
+        )
+        self.assertEqual(output, "50")
+
+    def test_vm_capture_observes_later_writes(self):
+        output = run_vm_source(
+            "let n = 1 let read = fn() -> Int { n } n = 9 print(read())"
+        )
+        self.assertEqual(output, "9")
+
+    def test_vm_shared_mutable_capture(self):
+        output = run_vm_source(
+            "let n = 1 "
+            "let bump = fn() -> Int { n = n + 1 n } "
+            "let read = fn() -> Int { n } "
+            "print(bump()) print(bump()) print(read())"
+        )
+        self.assertEqual(output, "2\n3\n3")
+
+    def test_vm_const_capture_is_read_only(self):
+        output = run_vm_source(
+            "const c = 7 let f = fn(x: Int) -> Int { x + c } print(f(3))"
+        )
+        self.assertEqual(output, "10")
+
+    def test_vm_nested_closure_captures_outer_parameter(self):
+        output = run_vm_source(
+            "let a = 1 "
+            "let make = fn(x: Int) -> Function[Int, Int] { "
+            "return fn(y: Int) -> Int { x + y + a } "
+            "} "
+            "print(make(10)(1))"
+        )
+        self.assertEqual(output, "12")
+
+
 class TestVmFunctionValues(unittest.TestCase):
     def test_vm_calls_bound_function_value(self):
         output = run_vm_source("let f = fn(x: Int) -> Int { x + 1 } print(f(2))")

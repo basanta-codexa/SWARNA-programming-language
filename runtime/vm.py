@@ -16,6 +16,7 @@ from runtime.values import (
     MAP_MUTATION_HINT,
     MAP_MUTATION_MESSAGE,
     UNIT,
+    Cell,
     Value,
     append_value,
     coerce_to_annotation,
@@ -176,7 +177,27 @@ class VM:
             self._cleanup_match_frames(0)
             self.handlers = []
             self.catch_scopes = []
-        return dict(self.env)
+        return {
+            name: (value.value if isinstance(value, Cell) else value)
+            for name, value in self.env.items()
+        }
+
+    def _read_binding(self, name: str) -> Value:
+        """Read a binding, unwrapping captured cells."""
+
+        value = self.env[name]
+        if isinstance(value, Cell):
+            return value.value
+        return value
+
+    def _store_binding(self, name: str, value: Value) -> None:
+        """Write a binding, updating captured cells in place."""
+
+        binding = self.env[name]
+        if isinstance(binding, Cell):
+            binding.value = value
+        else:
+            self.env[name] = value
 
     def _discard_catch_scopes(self, ip: int, handler_target: int | None) -> None:
         """Restore environments of catch blocks an error is leaving.
@@ -234,7 +255,7 @@ class VM:
                             hint="Declare it first with `let name = value` or `const name = value`.",
                             category="undefined-name",
                         )
-                    self.stack.append(self.env[name])
+                    self.stack.append(self._read_binding(name))
                 elif ins.op == Op.STORE_NAME:
                     value = self._pop(ins)
                     name = ins.arg
@@ -257,7 +278,7 @@ class VM:
                             ins.span,
                             hint="Change the binding to `let` if it needs to be reassigned.",
                         )
-                    self.env[name] = value
+                    self._store_binding(name, value)
                 elif ins.op == Op.DECLARE_NAME:
                     self.env[ins.arg] = self._pop(ins)
                     self.constant.discard(ins.arg)
@@ -584,8 +605,8 @@ class VM:
                             ins.span,
                             hint="Change the binding to `let` if the field needs to change.",
                         )
-                    self.env[name] = self._set_struct_path(
-                        root_value, path, value, ins.span
+                    self._store_binding(
+                        name, self._set_struct_path(root_value, path, value, ins.span)
                     )
                 elif ins.op == Op.ENUM_NEW:
                     enum_name, variant, has_payload = ins.arg
@@ -945,6 +966,15 @@ class VM:
                             ins.span,
                             hint="The bytecode compiler produced an invalid function value.",
                         )
+                    captures: list[tuple[str, Cell]] = []
+                    parameter_names = set(function.parameters)
+                    for name, value in list(self.env.items()):
+                        if name in parameter_names or name in self.functions:
+                            continue
+                        cell = value if isinstance(value, Cell) else Cell(value)
+                        if not isinstance(value, Cell):
+                            self.env[name] = cell
+                        captures.append((name, cell))
                     self.stack.append(
                         FunctionValue(
                             parameters=function.parameters,
@@ -953,6 +983,7 @@ class VM:
                             body=None,
                             function_id=ins.arg,
                             span=ins.span,
+                            captures=tuple(captures),
                         )
                     )
                 elif ins.op == Op.CALL_VALUE:
@@ -1012,6 +1043,8 @@ class VM:
         function = self.functions.get(name)
         if function is None:
             value = self.env.get(name)
+            if isinstance(value, Cell):
+                value = value.value
             if isinstance(value, FunctionValue):
                 self._call_function_value(value, argument_count, ins)
                 return
@@ -1060,10 +1093,14 @@ class VM:
                 ins.span,
                 hint="The function value was not created by this program.",
             )
-        self._call_with_arguments(function, argument_count, ins)
+        self._call_with_arguments(function, argument_count, ins, value.captures)
 
     def _call_with_arguments(
-        self, function: FunctionInfo, argument_count: int, ins: Instruction
+        self,
+        function: FunctionInfo,
+        argument_count: int,
+        ins: Instruction,
+        captures: tuple[tuple[str, Cell], ...] = (),
     ) -> None:
         if argument_count != len(function.parameters):
             raise SwarnaRuntimeError(
@@ -1087,13 +1124,14 @@ class VM:
                 coerced.append(float(value))
             else:
                 coerced.append(value)
-        self.stack.append(self._call_function(function, coerced, ins))
+        self.stack.append(self._call_function(function, coerced, ins, captures))
 
     def _call_function(
         self,
         function: FunctionInfo,
         arguments: list[Value],
         call_ins: Instruction,
+        captures: tuple[tuple[str, Cell], ...] = (),
     ) -> Value:
         if self.call_depth >= self.max_call_depth:
             raise SwarnaRuntimeError(
@@ -1104,8 +1142,12 @@ class VM:
         saved_stack = self.stack
         saved_env = self.env
         saved_constant = self.constant
-        local_env = dict(self.global_env)
-        local_constant = set(self.global_constant)
+        if captures:
+            local_env: dict[str, Value] = {name: cell for name, cell in captures}
+            local_constant: set[str] = set()
+        else:
+            local_env = dict(self.global_env)
+            local_constant = set(self.global_constant)
         for parameter, value in zip(function.parameters, arguments):
             local_env[parameter] = value
             local_constant.discard(parameter)

@@ -36,7 +36,7 @@ class EnumValue:
 
 @dataclass(frozen=True, eq=False)
 class FunctionValue:
-    """A callable function value with no captured environment."""
+    """A callable function value holding its body and captured cells."""
 
     parameters: tuple[str, ...]
     parameter_annotations: tuple[TypeAnnotation | None, ...]
@@ -45,6 +45,7 @@ class FunctionValue:
     name: str = "<anonymous>"
     span: SourceSpan | None = None
     function_id: str | None = None
+    captures: tuple[tuple[str, "Cell"], ...] = ()
 
     def __eq__(self, other: object) -> bool:
         """Compare function values by signature, not backend representation."""
@@ -58,7 +59,14 @@ class FunctionValue:
         )
 
 
-Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue | FunctionValue
+@dataclass
+class Cell:
+    """A mutable cell holding a value for captured bindings."""
+
+    value: "Value"
+
+
+Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue | FunctionValue | Cell
 
 CYCLE_MARKER = "<cycle>"
 

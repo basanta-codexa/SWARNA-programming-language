@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import NoReturn
 
@@ -281,6 +280,7 @@ class TypeChecker:
         self.assigned: set[str] = set(self.env)
         self.expression_types: dict[int, TypeAnnotation] = {}
         self.declared_names: set[str] = set()
+        self.captured_const_names: set[str] = set()
         self.structs: dict[str, dict[str, Type]] = {}
         self.enums: dict[str, dict[str, Type | None]] = {}
         self.block_depth = 0
@@ -297,6 +297,7 @@ class TypeChecker:
         self.assigned = set(self.env)
         self.expression_types = {}
         self.declared_names = set()
+        self.captured_const_names = set()
         self.block_depth = 0
         try:
             self._register_enum_names(program)
@@ -677,7 +678,9 @@ class TypeChecker:
                         f"Cannot assign to field of const binding '{stmt.target.object.name}'",
                         stmt.target.span,
                         "Change the binding to `let` if the field needs to change.",
-                        category="immutable",
+                        category="immutable-capture"
+                        if stmt.target.object.name in self.captured_const_names
+                        else "immutable",
                     )
             value_type = self.check_expression(stmt.value)
             if not self._is_assignable(fields[field_name], value_type):
@@ -717,6 +720,7 @@ class TypeChecker:
                     f"Cannot assign to const binding '{name}'",
                     stmt.name.span,
                     "Change the binding to `let` if it needs to be reassigned.",
+                    category="immutable-capture" if name in self.captured_const_names else None,
                 )
             if not self._is_assignable(binding.type, value_type):
                 self._error(
@@ -1633,34 +1637,29 @@ class TypeChecker:
         saved_declared = self.declared_names
         saved_function_depth = self.function_depth
         saved_return_type = self.current_return_type
-        captured: SwarnaSemanticError | None = None
-        self.env = local_env
-        self.assigned = set(local_env)
-        self.declared_names = set(local_env)
+        saved_captured_const_names = self.captured_const_names
+        captured_const_names: set[str] = set()
+        for name, binding in saved_env.items():
+            if name in local_env or name in BUILTIN_NAMES or name in self.functions:
+                continue
+            if binding.constant:
+                captured_const_names.add(name)
+        self.captured_const_names = captured_const_names
+        self.env = dict(saved_env)
+        self.env.update(local_env)
+        self.assigned = set(saved_assigned) | set(local_env)
+        self.declared_names = set(saved_declared) | set(local_env)
         self.function_depth += 1
         self.current_return_type = return_type
         try:
             body_type = self.check_expression(expr.body)
-        except SwarnaSemanticError as error:
-            if error.category == "undefined-name":
-                captured = error
-            else:
-                raise
         finally:
             self.env = saved_env
             self.assigned = saved_assigned
             self.declared_names = saved_declared
             self.function_depth = saved_function_depth
             self.current_return_type = saved_return_type
-        if captured is not None:
-            found = re.search(r"'([^']+)'", captured.message)
-            name = found.group(1) if found else "outer name"
-            self._error(
-                f"Anonymous function cannot capture '{name}'",
-                captured.span,
-                "Pass the value as a parameter instead; captures are not supported yet.",
-                category="unsupported-capture",
-            )
+            self.captured_const_names = saved_captured_const_names
         if return_type is not Type.UNKNOWN and not self._is_assignable(
             return_type, body_type
         ):

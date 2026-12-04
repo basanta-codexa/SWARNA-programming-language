@@ -8,10 +8,12 @@ from typing import Callable
 from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
+from compiler.semantic.checker import BUILTIN_NAMES
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
     UNIT,
+    Cell,
     Value,
     append_value,
     annotation_has_float,
@@ -65,6 +67,7 @@ class Function:
     span: SourceSpan | None = None
     parameter_annotations: tuple[TypeAnnotation | None, ...] = ()
     return_annotation: TypeAnnotation | None = None
+    captures: tuple[tuple[str, Cell], ...] = ()
 
 
 class Interpreter:
@@ -127,7 +130,18 @@ class Interpreter:
             if isinstance(stmt, FunctionDeclaration):
                 continue
             self.eval_statement(stmt)
-        return dict(self.env)
+        return {
+            name: (value.value if isinstance(value, Cell) else value)
+            for name, value in self.env.items()
+        }
+
+    def _read_binding(self, name: str) -> Value:
+        """Read a binding, unwrapping captured cells."""
+
+        value = self.env[name]
+        if isinstance(value, Cell):
+            return value.value
+        return value
 
     def _print_values(self, values: list[Value]) -> Value:
         output = values[0] if len(values) == 1 else ", ".join(format_value(value) for value in values)
@@ -162,12 +176,17 @@ class Interpreter:
                     hint="Change the binding to `let` if the field needs to change.",
                 )
             updated = self._update_struct_field(
-                self.env[name],
+                self._read_binding(name),
                 stmt.target,
                 self.eval_expression(stmt.value),
                 stmt.target.span,
             )
-            self.env[name] = coerce_to_annotation(updated, self.annotations.get(name))
+            replacement = coerce_to_annotation(updated, self.annotations.get(name))
+            binding = self.env[name]
+            if isinstance(binding, Cell):
+                binding.value = replacement
+            else:
+                self.env[name] = replacement
             return
         if isinstance(stmt, FunctionDeclaration):
             raise SwarnaRuntimeError(
@@ -207,7 +226,11 @@ class Interpreter:
                     stmt.name.span,
                     hint="Change the binding to `let` if it needs to be reassigned.",
                 )
-            self.env[name] = value
+            binding = self.env[name]
+            if isinstance(binding, Cell):
+                binding.value = value
+            else:
+                self.env[name] = value
             return
         if isinstance(stmt, IndexAssignmentStatement):
             root = self._index_root(stmt.target)
@@ -452,6 +475,7 @@ class Interpreter:
             span=value.span,
             parameter_annotations=value.parameter_annotations,
             return_annotation=value.return_annotation,
+            captures=value.captures,
         )
 
     def _invoke_function(self, function: Function, expr: CallExpression) -> Value:
@@ -478,9 +502,14 @@ class Interpreter:
         saved_env = self.env
         saved_constant = self.constant
         saved_annotations = self.annotations
-        local_env = dict(self.global_env)
-        local_constant = dict(self.global_constant)
-        local_annotations = dict(self.global_annotations)
+        if function.captures:
+            local_env: dict[str, Value] = {name: cell for name, cell in function.captures}
+            local_constant: dict[str, bool] = {name: False for name, _ in function.captures}
+            local_annotations: dict[str, TypeAnnotation] = {}
+        else:
+            local_env = dict(self.global_env)
+            local_constant = dict(self.global_constant)
+            local_annotations = dict(self.global_annotations)
         for parameter, value, annotation in zip(
             function.parameters, arguments, function.parameter_annotations
         ):
@@ -512,6 +541,8 @@ class Interpreter:
     def eval_call(self, expr: CallExpression) -> Value:
         if isinstance(expr.callee, Identifier):
             binding = self.env.get(expr.callee.name)
+            if isinstance(binding, Cell):
+                binding = binding.value
             if isinstance(binding, FunctionValue):
                 return self._invoke_function(self._as_function(binding), expr)
             if binding is not None:
@@ -941,14 +972,27 @@ class Interpreter:
                 self.eval_expression(expr.object), expr.name.name, expr.span
             )
         if isinstance(expr, AnonymousFunction):
+            parameter_names = tuple(parameter.name.name for parameter in expr.parameters)
+            parameter_name_set = set(parameter_names)
+            captured: list[tuple[str, Cell]] = []
+            for name, value in list(self.env.items()):
+                if name in parameter_name_set:
+                    continue
+                if name in BUILTIN_NAMES or name in self.functions:
+                    continue
+                cell = value if isinstance(value, Cell) else Cell(value)
+                if not isinstance(value, Cell):
+                    self.env[name] = cell
+                captured.append((name, cell))
             return FunctionValue(
-                parameters=tuple(parameter.name.name for parameter in expr.parameters),
+                parameters=parameter_names,
                 parameter_annotations=tuple(
                     parameter.type_name for parameter in expr.parameters
                 ),
                 return_annotation=expr.return_type,
                 body=expr.body,
                 span=expr.span,
+                captures=tuple(captured),
             )
         if isinstance(expr, VariantConstruction):
             payload = (
@@ -1036,7 +1080,7 @@ class Interpreter:
                     hint="Declare it first with `let name = value` or `const name = value`.",
                     category="undefined-name",
                 )
-            return self.env[expr.name]
+            return self._read_binding(expr.name)
         if isinstance(expr, UnaryExpression):
             value = self.eval_expression(expr.operand)
             if expr.operator == "-":

@@ -144,6 +144,30 @@ CASES: dict[str, str] = {
     "function_value_printing": (
         "let f = fn(x: Int) -> Int { x } print(f)"
     ),
+    "capture_of_outer_binding": (
+        "let multiplier = 5 "
+        "let multiply = fn(x: Int) -> Int { x * multiplier } "
+        "print(multiply(10))"
+    ),
+    "capture_observes_later_writes": (
+        "let n = 1 let read = fn() -> Int { n } n = 9 print(read())"
+    ),
+    "shared_mutable_capture": (
+        "let n = 1 "
+        "let bump = fn() -> Int { n = n + 1 n } "
+        "let read = fn() -> Int { n } "
+        "print(bump()) print(bump()) print(read())"
+    ),
+    "const_capture_is_read_only": (
+        "const c = 7 let f = fn(x: Int) -> Int { x + c } print(f(3))"
+    ),
+    "nested_closure_captures_outer_parameter": (
+        "let a = 1 "
+        "let make = fn(x: Int) -> Function[Int, Int] { "
+        "return fn(y: Int) -> Int { x + y + a } "
+        "} "
+        "print(make(10)(1))"
+    ),
 }
 
 

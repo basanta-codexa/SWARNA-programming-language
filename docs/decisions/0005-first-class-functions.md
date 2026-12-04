@@ -1,6 +1,6 @@
 # ADR 0005: First-class functions and closures
 
-**Status:** Accepted; non-capturing function values implemented end to end (captures and methods pending)
+**Status:** Accepted; function values and lexical captures implemented end to end (methods pending)
 
 **Date:** 2026-12-02
 
@@ -62,8 +62,9 @@ before implementation.
    synthetic names such as `@lambda:0`, which cannot collide with user
    bindings. `FN_VALUE` pushes a `FunctionValue`; `CALL_VALUE` calls a function
    value, and named `CALL` falls back to a function-value binding. Both reuse
-   the existing call-frame logic. The second slice adds capture instructions
-   that bind cell references into the function value. Interpreter and VM must
+   the existing call-frame logic. `FN_VALUE` also binds visible bindings into
+   cells on the function value, so captured `let` cells are shared between
+   closures and captured `const` bindings stay read-only. Interpreter and VM
    agree on output, returned values, and captured writes.
 9. **Diagnostics.** Add stable codes `E0218`–`E0223` for non-callable callee,
    call arity mismatch, argument type mismatch, return type mismatch, immutable
@@ -127,7 +128,7 @@ diagnostic test must assert a stable code. Parser coverage is in
 `tests/test_function_values_checker.py`, bytecode coverage in
 `tests/test_function_values_codegen.py`, interpreter and VM coverage in
 `tests/test_function_values_runtime.py`, and parity cases in
-`tests/test_engine_parity_table.py`. Captures and methods remain deferred.
+`tests/test_engine_parity_table.py`. Methods remain deferred.
 
 ## References
 
