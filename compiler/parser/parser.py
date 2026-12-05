@@ -125,7 +125,17 @@ class Parser:
         name = Identifier(name_token.value, span=name_token.span)
         self._advance()
         expr: Expression = name
-        if self.current.type == TokenType.LPAREN:
+        if self.current.type == TokenType.LBRACKET:
+            type_arguments = self._try_parse_type_arguments()
+            if type_arguments is not None:
+                expr = self.parse_call(name, type_arguments)
+                if self.current.type == TokenType.EQUAL:
+                    raise SwarnaSyntaxError(
+                        "Invalid assignment target",
+                        expr.span,
+                        hint="Assignments must target a name, index, or field.",
+                    )
+        elif self.current.type == TokenType.LPAREN:
             expr = self.parse_call(name)
             if self.current.type == TokenType.EQUAL:
                 raise SwarnaSyntaxError(
@@ -216,6 +226,54 @@ class Parser:
             span=fn_token.span,
         )
 
+    def _parse_type_parameters(self) -> tuple[str, ...]:
+        self._expect(
+            TokenType.LBRACKET,
+            "Expected '[' before type parameters",
+            hint="Write generic parameters as `fn name[T](...)`.",
+        )
+        names: list[str] = []
+        while True:
+            names.append(
+                self._expect_identifier(
+                    "a type parameter name",
+                    "Expected type parameter name",
+                    "Write type parameters as `T` or `K, V`, using non-keyword names.",
+                )
+            )
+            if self.current.type == TokenType.COMMA:
+                self._advance()
+                continue
+            break
+        self._expect(
+            TokenType.RBRACKET,
+            "Expected ']' after type parameters",
+            hint="Close the type parameter list with `]`.",
+        )
+        return tuple(names)
+
+    def _try_parse_type_arguments(self) -> tuple[TypeAnnotation, ...] | None:
+        """Parse `name[Type, ...](...)` without consuming an index expression."""
+
+        state = self._save()
+        try:
+            self._expect(TokenType.LBRACKET, "Expected '['", hint="")
+            arguments: list[TypeAnnotation] = []
+            while True:
+                arguments.append(self.parse_type_annotation())
+                if self.current.type == TokenType.COMMA:
+                    self._advance()
+                    continue
+                break
+            self._expect(TokenType.RBRACKET, "Expected ']'", hint="")
+            if self.current.type != TokenType.LPAREN:
+                self._restore(state)
+                return None
+            return tuple(arguments)
+        except SwarnaSyntaxError:
+            self._restore(state)
+            return None
+
     def parse_function_declaration(self) -> FunctionDeclaration:
         fn_token = self.current
         self._expect(TokenType.KEYWORD_FN, "Expected 'fn'", hint="Write `fn name(...) { ... }`.")
@@ -226,6 +284,9 @@ class Parser:
             "Write `fn name(...) { ... }` with a non-keyword name.",
         )
         name = Identifier(name_value, span=name_token.span)
+        type_parameters: tuple[str, ...] = ()
+        if self.current.type == TokenType.LBRACKET:
+            type_parameters = self._parse_type_parameters()
         parameters = self._parse_parameter_list(
             "Expected '(' after function name",
             "Write the parameters in parentheses: `fn name(a: Int) { ... }`.",
@@ -243,6 +304,7 @@ class Parser:
             parameters=parameters,
             return_type=return_type,
             body=body,
+            type_parameters=type_parameters,
             span=fn_token.span,
         )
 
@@ -947,7 +1009,15 @@ class Parser:
         node = self.parse_primary()
         while self.current.type in (TokenType.LBRACKET, TokenType.DOT, TokenType.LPAREN):
             if self.current.type == TokenType.LBRACKET:
-                node = self.parse_index(node)
+                type_arguments = (
+                    self._try_parse_type_arguments()
+                    if isinstance(node, Identifier)
+                    else None
+                )
+                if type_arguments is not None:
+                    node = self.parse_call(node, type_arguments)
+                else:
+                    node = self.parse_index(node)
             elif self.current.type == TokenType.DOT:
                 node = self.parse_field_access(node)
             else:
@@ -1113,7 +1183,9 @@ class Parser:
             span=lbracket_token.span,
         )
 
-    def parse_call(self, callee: Identifier) -> CallExpression:
+    def parse_call(
+        self, callee: Expression, type_arguments: tuple[TypeAnnotation, ...] = ()
+    ) -> CallExpression:
         lparen_token = self.current
         self._expect(
             TokenType.LPAREN,
@@ -1138,5 +1210,6 @@ class Parser:
         return CallExpression(
             callee=callee,
             arguments=arguments,
+            type_arguments=type_arguments,
             span=callee.span if callee.span is not None else lparen_token.span,
         )

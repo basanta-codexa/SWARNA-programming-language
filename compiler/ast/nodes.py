@@ -89,6 +89,7 @@ class AnonymousFunction:
 class CallExpression:
     callee: "Expression"
     arguments: list["Expression"]
+    type_arguments: tuple["TypeAnnotation", ...] = ()
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
@@ -313,6 +314,7 @@ class FunctionDeclaration:
     parameters: list[Parameter]
     return_type: TypeAnnotation | None
     body: Expression
+    type_parameters: tuple[str, ...] = ()
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
