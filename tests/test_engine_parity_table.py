@@ -33,11 +33,19 @@ def run_both_engines(source: str) -> EngineResult:
     checker.check(program)
 
     interpreter = Interpreter()
-    interpreter_env = interpreter.eval(program, checker.expression_types)
+    interpreter_env = interpreter.eval(
+        program, checker.expression_types, checker.generic_instantiations
+    )
     interpreter_output = [format_value(value) for value in interpreter.output]
 
     vm = VM()
-    vm_env = vm.run(Compiler(checker.expression_types).compile(program))
+    vm_env = vm.run(
+        Compiler(
+            checker.expression_types,
+            checker.generic_instantiations,
+            checker.generic_call_targets,
+        ).compile(program)
+    )
     vm_output = [format_value(value) for value in vm.output]
 
     return EngineResult(
@@ -196,6 +204,19 @@ CASES: dict[str, str] = {
         "impl P { fn f(self) -> Int { self.x + 1 } } "
         "let g = fn(p: P) -> Int { p.f() } "
         "let p = P { x: 1 } print(g(p))"
+    ),
+    "generic_explicit_instantiation": (
+        "fn identity[T](x: T) -> T { x } print(identity[Int](42))"
+    ),
+    "generic_inferred_instantiation": (
+        "fn identity[T](x: T) -> T { x } print(identity(7))"
+    ),
+    "generic_multiple_instantiations": (
+        "fn id[T](x: T) -> T { x } "
+        'print(id(1)) print(id("a")) print(id(2.5)) print(id(1))'
+    ),
+    "generic_nested_type_inference": (
+        "fn pick[T](xs: List[T]) -> T { xs[0] } print(pick([1, 2]))"
     ),
 }
 

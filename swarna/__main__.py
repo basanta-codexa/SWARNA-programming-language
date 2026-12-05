@@ -55,7 +55,11 @@ def emit_bytecode_source(source: str) -> str:
     program = Parser(Lexer(source)).parse_program()
     checker = TypeChecker()
     checker.check(program)
-    compiled = Compiler(checker.expression_types).compile(program)
+    compiled = Compiler(
+        checker.expression_types,
+        checker.generic_instantiations,
+        checker.generic_call_targets,
+    ).compile(program)
     lines = [repr(i) for i in compiled.instructions]
     for function in compiled.functions.values():
         lines.append(f"FUNCTION {function.name}/{len(function.parameters)}")
@@ -141,7 +145,11 @@ def run_vm_source(
         function_signatures.clear()
         function_signatures.update(checker.functions)
 
-    compiled = Compiler(checker.expression_types).compile(program)
+    compiled = Compiler(
+        checker.expression_types,
+        checker.generic_instantiations,
+        checker.generic_call_targets,
+    ).compile(program)
     all_functions = dict(functions or {})
     all_functions.update(compiled.functions)
     if functions is not None:

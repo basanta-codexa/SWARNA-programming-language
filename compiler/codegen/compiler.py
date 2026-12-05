@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 from compiler.ast.nodes import (
     AnonymousFunction,
     AssignmentStatement,
@@ -38,6 +41,7 @@ from compiler.ast.nodes import (
     StringLiteral,
     StructConstruction,
     StructDeclaration,
+    TypeAnnotation,
     UnaryExpression,
     UnitLiteral,
     VariantConstruction,
@@ -49,12 +53,20 @@ from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan
+from compiler.semantic.checker import annotation_for_type
 from runtime.values import UNIT, annotation_has_float, annotation_is_float
 
 
 class Compiler:
-    def __init__(self, inferred_types: dict[int, TypeAnnotation] | None = None) -> None:
+    def __init__(
+        self,
+        inferred_types: dict[int, TypeAnnotation] | None = None,
+        generic_instantiations: dict[int, tuple[Any, ...]] | None = None,
+        generic_call_targets: dict[int, str] | None = None,
+    ) -> None:
         self.inferred_types = inferred_types or {}
+        self.generic_instantiations = generic_instantiations or {}
+        self.generic_call_targets = generic_call_targets or {}
         self.instructions: list[Instruction] = []
         self.functions: dict[str, FunctionInfo] = {}
         self.loop_stack: list[tuple[list[int], int, int, int]] = []
@@ -73,15 +85,101 @@ class Compiler:
         self.anonymous_count = 0
         for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
-                self.compile_function(stmt)
+                if not stmt.type_parameters:
+                    self.compile_function(stmt)
             elif isinstance(stmt, ImplDeclaration):
                 self.compile_impl(stmt)
+        self._register_generic_instantiations(program)
         for stmt in program.statements:
             if isinstance(stmt, (FunctionDeclaration, ImplDeclaration)):
                 continue
             self.compile_statement(stmt)
         self.emit(Op.HALT, span=program.span)
         return CompiledProgram(tuple(self.instructions), dict(self.functions))
+
+    @staticmethod
+    def _instantiate_annotation(
+        annotation: TypeAnnotation | None, substitution: dict[str, TypeAnnotation]
+    ) -> TypeAnnotation | None:
+        if annotation is None:
+            return None
+        if not annotation.arguments and annotation.name in substitution:
+            return substitution[annotation.name]
+        return TypeAnnotation(
+            annotation.name,
+            [
+                Compiler._instantiate_annotation(argument, substitution)
+                for argument in annotation.arguments
+            ],
+            span=annotation.span,
+        )
+
+    @staticmethod
+    def _annotation_label(annotation: TypeAnnotation) -> str:
+        if not annotation.arguments:
+            return annotation.name
+        return (
+            f"{annotation.name}["
+            + ", ".join(
+                Compiler._annotation_label(argument) for argument in annotation.arguments
+            )
+            + "]"
+        )
+
+    def _instantiation_annotations(self, resolved: tuple[Any, ...]) -> list[TypeAnnotation]:
+        return [
+            value if isinstance(value, TypeAnnotation) else annotation_for_type(value)
+            for value in resolved
+        ]
+
+    def _generic_function_name(self, name: str, resolved: tuple[Any, ...]) -> str:
+        labels = [
+            self._annotation_label(annotation)
+            for annotation in self._instantiation_annotations(resolved)
+        ]
+        return f"@generic:{name}:{':'.join(labels)}"
+
+    def _register_generic_instantiations(self, program: Program) -> None:
+        targets: dict[str, set[tuple[Any, ...]]] = {}
+        for call_id, resolved in self.generic_instantiations.items():
+            name = self.generic_call_targets.get(call_id)
+            if name is not None:
+                targets.setdefault(name, set()).add(tuple(resolved))
+        for stmt in program.statements:
+            if not isinstance(stmt, FunctionDeclaration) or not stmt.type_parameters:
+                continue
+            for resolved in sorted(
+                targets.get(stmt.name.name, ()),
+                key=lambda types: tuple(
+                    self._annotation_label(annotation)
+                    for annotation in self._instantiation_annotations(types)
+                ),
+            ):
+                substitution = dict(
+                    zip(stmt.type_parameters, self._instantiation_annotations(resolved))
+                )
+                synthetic = replace(
+                    stmt,
+                    name=Identifier(
+                        self._generic_function_name(stmt.name.name, resolved),
+                        span=stmt.name.span,
+                    ),
+                    parameters=[
+                        replace(
+                            parameter,
+                            type_name=self._instantiate_annotation(
+                                parameter.type_name, substitution
+                            ),
+                        )
+                        for parameter in stmt.parameters
+                    ],
+                    return_type=self._instantiate_annotation(
+                        stmt.return_type, substitution
+                    ),
+                    type_parameters=(),
+                    span=stmt.span,
+                )
+                self.compile_function(synthetic)
 
     def compile_function(self, stmt: FunctionDeclaration) -> None:
         name = stmt.name.name
@@ -554,6 +652,13 @@ class Compiler:
                 for argument in expr.arguments:
                     self.compile_expression(argument)
                 self.emit(Op.CALL_VALUE, len(expr.arguments), expr.span)
+                return
+            resolved = self.generic_instantiations.get(id(expr))
+            if resolved is not None:
+                target = self._generic_function_name(expr.callee.name, resolved)
+                for argument in expr.arguments:
+                    self.compile_expression(argument)
+                self.emit(Op.CALL, (target, len(expr.arguments)), expr.span)
                 return
             if expr.callee.name == "print":
                 if not expr.arguments:

@@ -288,6 +288,7 @@ class TypeChecker:
         self.self_type: Type | None = None
         self.type_variables: set[str] = set()
         self.generic_instantiations: dict[int, tuple[Type, ...]] = {}
+        self.generic_call_targets: dict[int, str] = {}
         self.structs: dict[str, dict[str, Type]] = {}
         self.enums: dict[str, dict[str, Type | None]] = {}
         self.block_depth = 0
@@ -309,6 +310,7 @@ class TypeChecker:
         self.self_type = None
         self.type_variables = set()
         self.generic_instantiations = {}
+        self.generic_call_targets = {}
         self.block_depth = 0
         try:
             self._register_enum_names(program)
@@ -2000,6 +2002,7 @@ class TypeChecker:
                     category="argument-type-mismatch",
                 )
         self.generic_instantiations[id(expr)] = resolved
+        self.generic_call_targets[id(expr)] = signature.name
         if signature.return_type is None:
             return Type.UNKNOWN
         return self._substitute(signature.return_type, substitution)
