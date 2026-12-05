@@ -44,3 +44,21 @@ jobs:
           python -m pip install dist/*.whl
           swarna --version
           swarna --run "print(1 + 2)"
+
+  binary:
+    name: standalone binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build standalone binary
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[build]"
+          python scripts/build_binary.py --clean
