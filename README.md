@@ -10,51 +10,68 @@ This project is in an early stage of development. The current implementation sup
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
 
-## Requirements
-
-- Python 3.10 or later
-- No third-party runtime dependencies
-
 ## Installation
 
-To install the command-line interface in editable mode:
+### Standalone binary (no Python required)
+
+Linux and Apple Silicon macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.ps1 | iex
+```
+
+The installers download the latest binary from the
+[releases page](https://github.com/basanta-codexa/SWARNA-programming-language/releases)
+into `~/.local/bin` on Linux/macOS or `%LOCALAPPDATA%\Programs\swarna` on
+Windows. Review the scripts before running them if you prefer.
+
+### From source
+
+Requires Python 3.10 or later and has no third-party runtime dependencies.
 
 ```bash
 python -m pip install -e .
 ```
 
-After installation, the `swarna` command is available. You can also run the tool without installing it using `python -m swarna`.
+After installation, the `swarna` command is available. You can also run the
+tool without installing it using `python -m swarna`.
 
 ## Usage
 
 Run a program from the command line:
 
 ```bash
-python -m swarna --run "let total = 1 + 2 * 3 print(total)"
+swarna --run "let total = 1 + 2 * 3 print(total)"
 ```
 
 Run a `.sw` source file:
 
 ```bash
-python -m swarna program.sw
+swarna program.sw
 # or
-python -m swarna --run program.sw
+swarna --run program.sw
 ```
 
 Start the REPL (bindings and function declarations persist between lines):
 
 ```bash
-python -m swarna --run
+swarna --run
 ```
 
 Inspect compiler and runtime stages:
 
 ```bash
-python -m swarna --version
-python -m swarna --lex "let x = 42"
-python -m swarna --parse "let x = 1 + 2 * 3"
-python -m swarna --emit-bytecode "let x = 1 + 2"
-python -m swarna --vm "let x = 1 + 2 print(x)"
+swarna --version
+swarna --lex "let x = 42"
+swarna --parse "let x = 1 + 2 * 3"
+swarna --emit-bytecode "let x = 1 + 2"
+swarna --vm "let x = 1 + 2 print(x)"
 ```
 
 ### Multi-line programs via stdin
@@ -68,27 +85,27 @@ Source can be piped to stdin for multi-line programs.
 let score = 42
 let label = if score >= 50 { "pass" } else { "fail" }
 print(label)
-'@ | python -m swarna --run
+'@ | swarna --run
 ```
 
 **bash/zsh**
 
 ```bash
-printf 'let score = 42\nlet label = if score >= 50 { "pass" } else { "fail" }\nprint(label)\n' | python -m swarna --run
+printf 'let score = 42\nlet label = if score >= 50 { "pass" } else { "fail" }\nprint(label)\n' | swarna --run
 ```
 
 ## Examples
 
 ```bash
-python -m swarna --run "let total = 0 let i = 1 while i <= 5 { total = total + i i = i + 1 } print(total)"
-python -m swarna --run "let scores = [72, 85, 90] let total = 0 for score in scores { total = total + score } print(total)"
-python -m swarna --run "fn add(a: Int, b: Int) -> Int { a + b } print(add(2, 3))"
+swarna --run "let total = 0 let i = 1 while i <= 5 { total = total + i i = i + 1 } print(total)"
+swarna --run "let scores = [72, 85, 90] let total = 0 for score in scores { total = total + score } print(total)"
+swarna --run "fn add(a: Int, b: Int) -> Int { a + b } print(add(2, 3))"
 ```
 
 The repository includes a CSV example:
 
 ```bash
-python -m swarna --run examples/team_averages.sw
+swarna --run examples/team_averages.sw
 ```
 
 ## Language features
