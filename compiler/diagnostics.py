@@ -166,6 +166,13 @@ class DiagnosticCode(str, Enum):
     INVALID_METHOD_RECEIVER = "E0226"
     SELF_OUTSIDE_METHOD = "E0227"
     IMMUTABLE_SELF = "E0228"
+    UNKNOWN_TYPE_VARIABLE = "E0229"
+    TYPE_ARGUMENT_COUNT = "E0230"
+    DUPLICATE_TYPE_PARAMETER = "E0231"
+    INSTANTIATION_LIMIT = "E0232"
+    INVALID_GENERIC_DECLARATION = "E0233"
+    CONFLICTING_INFERENCE = "E0234"
+    UNRESOLVED_TYPE_VARIABLE = "E0235"
 
     @classmethod
     def for_diagnostic(
@@ -208,6 +215,13 @@ class DiagnosticCode(str, Enum):
             "invalid-method-receiver": cls.INVALID_METHOD_RECEIVER,
             "self-outside-method": cls.SELF_OUTSIDE_METHOD,
             "immutable-self": cls.IMMUTABLE_SELF,
+            "unknown-type-variable": cls.UNKNOWN_TYPE_VARIABLE,
+            "type-argument-count": cls.TYPE_ARGUMENT_COUNT,
+            "duplicate-type-parameter": cls.DUPLICATE_TYPE_PARAMETER,
+            "instantiation-limit": cls.INSTANTIATION_LIMIT,
+            "invalid-generic-declaration": cls.INVALID_GENERIC_DECLARATION,
+            "conflicting-inference": cls.CONFLICTING_INFERENCE,
+            "unresolved-type-variable": cls.UNRESOLVED_TYPE_VARIABLE,
         }
         if category in enum_categories:
             return enum_categories[category]

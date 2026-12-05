@@ -58,6 +58,7 @@ from runtime.values import UNIT, FunctionValue, format_literal
 class Type:
     name: str
     arguments: tuple["Type", ...] = ()
+    is_variable: bool = False
 
     @property
     def label(self) -> str:
@@ -138,6 +139,7 @@ class FunctionSignature:
     parameters: tuple[Type, ...]
     return_type: Type | None
     span: SourceSpan | None = None
+    type_parameters: tuple[str, ...] = ()
 
 
 def common_element_type(left: Type, right: Type) -> Type | None:
@@ -284,6 +286,8 @@ class TypeChecker:
         self.captured_const_names: set[str] = set()
         self.methods: dict[str, dict[str, FunctionSignature]] = {}
         self.self_type: Type | None = None
+        self.type_variables: set[str] = set()
+        self.generic_instantiations: dict[int, tuple[Type, ...]] = {}
         self.structs: dict[str, dict[str, Type]] = {}
         self.enums: dict[str, dict[str, Type | None]] = {}
         self.block_depth = 0
@@ -303,6 +307,8 @@ class TypeChecker:
         self.captured_const_names = set()
         self.methods = {}
         self.self_type = None
+        self.type_variables = set()
+        self.generic_instantiations = {}
         self.block_depth = 0
         try:
             self._register_enum_names(program)
@@ -429,24 +435,38 @@ class TypeChecker:
                     stmt.name.span,
                     "Use a different name for the function.",
                 )
-            parameter_types: list[Type] = []
-            parameter_names: set[str] = set()
-            for parameter in stmt.parameters:
-                parameter_name = parameter.name.name
-                if parameter_name in parameter_names:
-                    self._error(
-                        f"Duplicate parameter '{parameter_name}' in function '{name}'",
-                        parameter.name.span,
-                        "Use a different name for each parameter.",
-                    )
-                parameter_names.add(parameter_name)
-                parameter_types.append(self._resolve_type(parameter.type_name, Type.UNKNOWN))
-            return_type = self._resolve_type(stmt.return_type, None)
+            type_parameters = tuple(stmt.type_parameters)
+            if len(set(type_parameters)) != len(type_parameters):
+                self._error(
+                    f"Duplicate type parameter in function '{name}'",
+                    stmt.name.span,
+                    "Give each type parameter a unique name.",
+                    category="duplicate-type-parameter",
+                )
+            saved_type_variables = self.type_variables
+            self.type_variables = set(type_parameters)
+            try:
+                parameter_types: list[Type] = []
+                parameter_names: set[str] = set()
+                for parameter in stmt.parameters:
+                    parameter_name = parameter.name.name
+                    if parameter_name in parameter_names:
+                        self._error(
+                            f"Duplicate parameter '{parameter_name}' in function '{name}'",
+                            parameter.name.span,
+                            "Use a different name for each parameter.",
+                        )
+                    parameter_names.add(parameter_name)
+                    parameter_types.append(self._resolve_type(parameter.type_name, Type.UNKNOWN))
+                return_type = self._resolve_type(stmt.return_type, None)
+            finally:
+                self.type_variables = saved_type_variables
             self.functions[name] = FunctionSignature(
                 name=name,
                 parameters=tuple(parameter_types),
                 return_type=return_type,
                 span=stmt.name.span,
+                type_parameters=type_parameters,
             )
 
     def _declare_methods(self, program: Program) -> None:
@@ -548,7 +568,9 @@ class TypeChecker:
         saved_current_return = self.current_return_type
         saved_return_types = self.return_types
         saved_assigned = self.assigned
+        saved_type_variables = self.type_variables
         self.env = dict(self.env)
+        self.type_variables = set(signature.type_parameters)
         self.function_depth += 1
         self.current_return_type = signature.return_type
         self.return_types = []
@@ -591,6 +613,7 @@ class TypeChecker:
                     parameters=signature.parameters,
                     return_type=inferred_return,
                     span=signature.span,
+                    type_parameters=signature.type_parameters,
                 )
             else:
                 if not self._is_assignable(signature.return_type, body_type):
@@ -607,6 +630,7 @@ class TypeChecker:
             self.current_return_type = saved_current_return
             self.return_types = saved_return_types
             self.assigned = saved_assigned
+            self.type_variables = saved_type_variables
 
     def check_impl(self, stmt: ImplDeclaration) -> None:
         receiver_type = Type(stmt.type_name.name)
@@ -723,12 +747,15 @@ class TypeChecker:
                     "Use a scalar key type.",
                 )
             return Type.map_of(key_type, value_type)
+        if type_name.name in self.type_variables and not type_name.arguments:
+            return Type(type_name.name, is_variable=True)
         if (type_name.name in self.structs or type_name.name in self.enums) and not type_name.arguments:
             return Type(type_name.name)
         self._error(
             f"Unknown type '{type_name.name}'",
             type_name.span,
             "Use `Int`, `Float`, `String`, `Bool`, `Unit`, `List[T]`, or `Map[K, V]`.",
+            category="unknown-type-variable" if self.type_variables else None,
         )
 
     def check_statement(self, stmt: Statement) -> None:
@@ -1662,6 +1689,8 @@ class TypeChecker:
                     expr.callee.span,
                     "Declare it first with `fn name(...) { ... }`.",
                 )
+            if signature.type_parameters:
+                return self._check_generic_call(expr, signature)
             if len(expr.arguments) != len(signature.parameters):
                 self._error(
                     f"Function '{signature.name}' expects {len(signature.parameters)} arguments, "
@@ -1864,6 +1893,116 @@ class TypeChecker:
                     category="argument-type-mismatch",
                 )
         return signature.return_type if signature.return_type is not None else Type.UNKNOWN
+
+    def _substitute(self, type: Type, substitution: dict[str, Type]) -> Type:
+        if type.is_variable and type.name in substitution:
+            return substitution[type.name]
+        if not type.arguments:
+            return type
+        return Type(
+            type.name,
+            tuple(self._substitute(argument, substitution) for argument in type.arguments),
+            is_variable=type.is_variable,
+        )
+
+    def _unify(
+        self, pattern: Type, actual: Type, substitution: dict[str, Type], span
+    ) -> None:
+        if pattern.is_variable:
+            existing = substitution.get(pattern.name)
+            if existing is None:
+                substitution[pattern.name] = actual
+                return
+            if existing == actual:
+                return
+            if {existing, actual} <= {Type.INT, Type.FLOAT}:
+                substitution[pattern.name] = Type.FLOAT
+                return
+            self._error(
+                f"Cannot infer type variable '{pattern.name}': conflicting types "
+                f"{existing.label} and {actual.label}",
+                span,
+                "Pass arguments with one consistent type, or supply type arguments explicitly.",
+                category="conflicting-inference",
+            )
+        if actual is Type.UNKNOWN:
+            return
+        if pattern.name != actual.name or len(pattern.arguments) != len(actual.arguments):
+            self._error(
+                f"Cannot infer '{actual.label}' for '{pattern.label}'",
+                span,
+                "Pass an argument matching the declared parameter type.",
+                category="conflicting-inference",
+            )
+        for pattern_argument, actual_argument in zip(pattern.arguments, actual.arguments):
+            self._unify(pattern_argument, actual_argument, substitution, span)
+
+    def _check_generic_call(
+        self, expr: CallExpression, signature: FunctionSignature
+    ) -> Type:
+        parameters = signature.type_parameters
+        argument_types = [self.check_expression(argument) for argument in expr.arguments]
+        if expr.type_arguments:
+            if len(expr.type_arguments) != len(parameters):
+                self._error(
+                    f"Function '{signature.name}' expects {len(parameters)} type arguments, "
+                    f"got {len(expr.type_arguments)}",
+                    expr.span,
+                    "Pass one type argument per declared type parameter.",
+                    category="type-argument-count",
+                )
+            resolved = tuple(
+                self._resolve_type(argument, Type.UNKNOWN)
+                for argument in expr.type_arguments
+            )
+            substitution = dict(zip(parameters, resolved))
+        else:
+            if len(argument_types) != len(signature.parameters):
+                self._error(
+                    f"Function '{signature.name}' expects {len(signature.parameters)} arguments, "
+                    f"got {len(argument_types)}",
+                    expr.span,
+                    "Pass the number of arguments in the function declaration.",
+                    category="arity-mismatch",
+                )
+            substitution = {}
+            for pattern, actual in zip(signature.parameters, argument_types):
+                self._unify(pattern, actual, substitution, expr.span)
+            missing = [name for name in parameters if name not in substitution]
+            if missing:
+                self._error(
+                    f"Cannot infer type variable '{missing[0]}' for '{signature.name}'",
+                    expr.span,
+                    "Supply type arguments explicitly, or use the variable in an argument.",
+                    category="unresolved-type-variable",
+                )
+            resolved = tuple(substitution[name] for name in parameters)
+        instantiated = [
+            self._substitute(parameter, substitution) for parameter in signature.parameters
+        ]
+        if len(argument_types) != len(instantiated):
+            self._error(
+                f"Function '{signature.name}' expects {len(instantiated)} arguments, "
+                f"got {len(argument_types)}",
+                expr.span,
+                "Pass the number of arguments in the function declaration.",
+                category="arity-mismatch",
+            )
+        for index, (argument_type, expected) in enumerate(
+            zip(argument_types, instantiated), start=1
+        ):
+            if not self._is_assignable(expected, argument_type):
+                self._error(
+                    f"Argument {index} of '{signature.name}' must be {expected.label}, "
+                    f"got {argument_type.label}",
+                    expr.arguments[index - 1].span,
+                    "Pass a value of the declared parameter type.",
+                    category="argument-type-mismatch",
+                )
+        self.generic_instantiations[id(expr)] = resolved
+        if signature.return_type is None:
+            return Type.UNKNOWN
+        return self._substitute(signature.return_type, substitution)
 
     def _check_function_value_call(
         self, expr: "CallExpression", function_type: Type

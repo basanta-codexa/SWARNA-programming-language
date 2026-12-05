@@ -265,6 +265,13 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "INVALID_METHOD_RECEIVER": "E0226",
                 "SELF_OUTSIDE_METHOD": "E0227",
                 "IMMUTABLE_SELF": "E0228",
+                "UNKNOWN_TYPE_VARIABLE": "E0229",
+                "TYPE_ARGUMENT_COUNT": "E0230",
+                "DUPLICATE_TYPE_PARAMETER": "E0231",
+                "INSTANTIATION_LIMIT": "E0232",
+                "INVALID_GENERIC_DECLARATION": "E0233",
+                "CONFLICTING_INFERENCE": "E0234",
+                "UNRESOLVED_TYPE_VARIABLE": "E0235",
             },
         )
 
