@@ -120,7 +120,7 @@ def run_source(
         function_signatures.clear()
         function_signatures.update(checker.functions)
     output_start = len(interpreter.output)
-    interpreter.eval(program, checker.expression_types)
+    interpreter.eval(program, checker.expression_types, checker.generic_instantiations)
     return "\n".join(format_value(value) for value in interpreter.output[output_start:])
 
 

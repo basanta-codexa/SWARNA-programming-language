@@ -8,7 +8,7 @@ from typing import Callable
 from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
-from compiler.semantic.checker import BUILTIN_NAMES
+from compiler.semantic.checker import BUILTIN_NAMES, annotation_for_type
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
@@ -79,6 +79,9 @@ class Interpreter:
         self.constant: dict[str, bool] = self.global_constant
         self.annotations: dict[str, TypeAnnotation] = self.global_annotations
         self.functions: dict[str, Function] = {}
+        self.generic_functions: dict[str, tuple[tuple[str, ...], Function]] = {}
+        self.instantiated_generics: dict[tuple[str, ...], Function] = {}
+        self.generic_instantiations: dict[int, tuple] = {}
         self.methods: dict[tuple[str, str], Function] = {}
         self.output: list[Value] = []
         self.print_hook: Callable[[Value], None] | None = None
@@ -86,8 +89,16 @@ class Interpreter:
         self.call_depth = 0
         self.max_call_depth = 200
 
-    def eval(self, program: Program, inferred_types: dict[int, TypeAnnotation] | None = None) -> dict[str, Value]:
+    def eval(
+        self,
+        program: Program,
+        inferred_types: dict[int, TypeAnnotation] | None = None,
+        generic_instantiations: dict[int, tuple] | None = None,
+    ) -> dict[str, Value]:
         self.inferred_types = inferred_types or {}
+        self.generic_instantiations = generic_instantiations or {}
+        self.generic_functions = {}
+        self.instantiated_generics = {}
         self.env = self.global_env
         self.constant = self.global_constant
         self.annotations = self.global_annotations
@@ -118,7 +129,7 @@ class Interpreter:
                     duplicate_parameter.name.span,
                     hint="Use a different name for each parameter.",
                 )
-            self.functions[name] = Function(
+            template = Function(
                 name=name,
                 parameters=parameter_names,
                 body=stmt.body,
@@ -128,6 +139,10 @@ class Interpreter:
                 ),
                 return_annotation=stmt.return_type,
             )
+            if stmt.type_parameters:
+                self.generic_functions[name] = (tuple(stmt.type_parameters), template)
+            else:
+                self.functions[name] = template
         for stmt in program.statements:
             if not isinstance(stmt, ImplDeclaration):
                 continue
@@ -926,6 +941,9 @@ class Interpreter:
             text = read_text_file(path, expr.arguments[0].span)
             schema = tuple((column.name, column.type_name) for column in columns)
             return read_csv_data(text, path, schema)
+        generic = self.generic_functions.get(expr.callee.name)
+        if generic is not None:
+            return self._call_generic(expr, generic)
         function = self.functions.get(expr.callee.name)
         if function is None:
             raise SwarnaNameError(
@@ -933,6 +951,76 @@ class Interpreter:
                 expr.callee.span,
                 hint="Declare it first with `fn name(...) { ... }`.",
             )
+        return self._invoke_function(function, expr)
+
+    @staticmethod
+    def _annotation_label(annotation: TypeAnnotation) -> str:
+        if not annotation.arguments:
+            return annotation.name
+        return (
+            f"{annotation.name}["
+            + ", ".join(
+                Interpreter._annotation_label(argument)
+                for argument in annotation.arguments
+            )
+            + "]"
+        )
+
+    @staticmethod
+    def _instantiate_annotation(
+        annotation: TypeAnnotation | None, substitution: dict[str, TypeAnnotation]
+    ) -> TypeAnnotation | None:
+        if annotation is None:
+            return None
+        if not annotation.arguments and annotation.name in substitution:
+            return substitution[annotation.name]
+        return TypeAnnotation(
+            annotation.name,
+            [
+                Interpreter._instantiate_annotation(argument, substitution)
+                for argument in annotation.arguments
+            ],
+            span=annotation.span,
+        )
+
+    def _call_generic(
+        self, expr: CallExpression, generic: tuple[tuple[str, ...], Function]
+    ) -> Value:
+        type_parameters, template = generic
+        resolved = self.generic_instantiations.get(id(expr))
+        if resolved is None and expr.type_arguments:
+            resolved = tuple(expr.type_arguments)
+        if resolved is None or len(resolved) != len(type_parameters):
+            raise SwarnaRuntimeError(
+                f"Cannot resolve generic call '{template.name}'",
+                expr.span,
+                hint="Supply type arguments or let the checker infer them.",
+            )
+        annotations = [
+            value
+            if isinstance(value, TypeAnnotation)
+            else annotation_for_type(value)
+            for value in resolved
+        ]
+        substitution = dict(zip(type_parameters, annotations))
+        labels = tuple(self._annotation_label(annotation) for annotation in annotations)
+        key = (template.name, *labels)
+        function = self.instantiated_generics.get(key)
+        if function is None:
+            function = Function(
+                name=f"@generic:{template.name}:{':'.join(labels)}",
+                parameters=template.parameters,
+                body=template.body,
+                span=template.span,
+                parameter_annotations=tuple(
+                    self._instantiate_annotation(annotation, substitution)
+                    for annotation in template.parameter_annotations
+                ),
+                return_annotation=self._instantiate_annotation(
+                    template.return_annotation, substitution
+                ),
+            )
+            self.instantiated_generics[key] = function
         return self._invoke_function(function, expr)
 
     def _eval_match(self, expr: MatchExpression) -> Value:
