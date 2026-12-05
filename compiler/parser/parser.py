@@ -252,7 +252,9 @@ class Parser:
         )
         return tuple(names)
 
-    def _try_parse_type_arguments(self) -> tuple[TypeAnnotation, ...] | None:
+    def _try_parse_type_arguments(
+        self, follow: TokenType = TokenType.LPAREN
+    ) -> tuple[TypeAnnotation, ...] | None:
         """Parse `name[Type, ...](...)` without consuming an index expression."""
 
         state = self._save()
@@ -266,7 +268,7 @@ class Parser:
                     continue
                 break
             self._expect(TokenType.RBRACKET, "Expected ']'", hint="")
-            if self.current.type != TokenType.LPAREN:
+            if self.current.type != follow:
                 self._restore(state)
                 return None
             return tuple(arguments)
@@ -318,6 +320,9 @@ class Parser:
             "Write `struct Name { field: Type }` with a non-keyword name.",
         )
         name = Identifier(name_value, span=name_token.span)
+        type_parameters: tuple[str, ...] = ()
+        if self.current.type == TokenType.LBRACKET:
+            type_parameters = self._parse_type_parameters()
         self.struct_names.add(name_value)
         self._expect(
             TokenType.LBRACE,
@@ -354,9 +359,16 @@ class Parser:
             "Expected '}' after struct fields",
             hint="Close the struct declaration with `}`.",
         )
-        return StructDeclaration(name=name, fields=fields, span=keyword.span)
+        return StructDeclaration(
+            name=name,
+            fields=fields,
+            type_parameters=type_parameters,
+            span=keyword.span,
+        )
 
-    def parse_struct_construction(self, name: Identifier) -> StructConstruction:
+    def parse_struct_construction(
+        self, name: Identifier, type_arguments: tuple[TypeAnnotation, ...] = ()
+    ) -> StructConstruction:
         self._expect(
             TokenType.LBRACE,
             "Expected '{' after struct name",
@@ -384,7 +396,12 @@ class Parser:
             "Expected '}' after struct fields",
             hint="Close the struct construction with `}`.",
         )
-        return StructConstruction(name=name, fields=fields, span=name.span)
+        return StructConstruction(
+            name=name,
+            fields=fields,
+            type_arguments=type_arguments,
+            span=name.span,
+        )
 
     def parse_enum_declaration(self) -> EnumDeclaration:
         keyword = self.current
@@ -1069,11 +1086,19 @@ class Parser:
             token = self.current
             self._advance()
             callee = Identifier(token.value, span=token.span)
+            type_arguments: tuple[TypeAnnotation, ...] = ()
+            if (
+                self.current.type == TokenType.LBRACKET
+                and token.value in self.struct_names
+            ):
+                parsed = self._try_parse_type_arguments(TokenType.LBRACE)
+                if parsed is not None:
+                    type_arguments = parsed
             if (
                 self.current.type == TokenType.LBRACE
                 and token.value in self.struct_names
             ):
-                return self.parse_struct_construction(callee)
+                return self.parse_struct_construction(callee, type_arguments)
             if (
                 self.current.type == TokenType.DOT
                 and token.value in self.enum_names

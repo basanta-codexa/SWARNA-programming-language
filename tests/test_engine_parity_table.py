@@ -218,6 +218,18 @@ CASES: dict[str, str] = {
     "generic_nested_type_inference": (
         "fn pick[T](xs: List[T]) -> T { xs[0] } print(pick([1, 2]))"
     ),
+    "generic_struct_explicit": (
+        "struct Box[T] { value: T } "
+        "let b = Box[Int] { value: 7 } print(b.value)"
+    ),
+    "generic_struct_inferred": (
+        "struct Box[T] { value: T } let b = Box { value: 7 } print(b.value)"
+    ),
+    "generic_struct_with_generic_function": (
+        "struct Box[T] { value: T } "
+        "fn unwrap[T](b: Box[T]) -> T { b.value } "
+        "let b = Box { value: 7 } print(unwrap(b))"
+    ),
 }
 
 

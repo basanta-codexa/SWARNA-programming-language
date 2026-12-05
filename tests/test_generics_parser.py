@@ -63,6 +63,21 @@ class TestGenericParsing(unittest.TestCase):
         with self.assertRaises(SwarnaSyntaxError):
             parse("fn f[](x: Int) -> Int { x }")
 
+    def test_generic_struct_declaration_and_construction(self):
+        program = parse(
+            "struct Box[T] { value: T } let b = Box[Int] { value: 1 }"
+        )
+        declaration = program.statements[0]
+        self.assertEqual(declaration.type_parameters, ("T",))
+        construction = program.statements[1].value
+        self.assertEqual(
+            [argument.name for argument in construction.type_arguments], ["Int"]
+        )
+
+    def test_generic_struct_inference_construction(self):
+        program = parse("struct Box[T] { value: T } let b = Box { value: 1 }")
+        self.assertEqual(program.statements[1].value.type_arguments, ())
+
 
 if __name__ == "__main__":
     unittest.main()

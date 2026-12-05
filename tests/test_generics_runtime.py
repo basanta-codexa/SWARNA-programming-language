@@ -89,6 +89,27 @@ class TestVmGenerics(unittest.TestCase):
         )
         self.assertEqual(output, "2")
 
+    def test_generic_struct_field_access(self):
+        output = run_source(
+            "struct Box[T] { value: T } let b = Box { value: 7 } print(b.value)"
+        )
+        self.assertEqual(output, "7")
+
+    def test_vm_generic_struct_field_access(self):
+        output = run_vm_source(
+            "struct Box[T] { value: T } let b = Box[Int] { value: 7 } print(b.value)"
+        )
+        self.assertEqual(output, "7")
+
+    def test_generic_struct_passed_to_generic_function(self):
+        source = (
+            "struct Box[T] { value: T } "
+            "fn unwrap[T](b: Box[T]) -> T { b.value } "
+            "let b = Box { value: 7 } print(unwrap(b))"
+        )
+        self.assertEqual(run_source(source), "7")
+        self.assertEqual(run_vm_source(source), "7")
+
 
 if __name__ == "__main__":
     unittest.main()

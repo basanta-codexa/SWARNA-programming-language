@@ -78,6 +78,31 @@ class TestGenericChecking(unittest.TestCase):
             DiagnosticCode.CALL_ARITY_MISMATCH,
         )
 
+    def test_generic_struct_explicit_type_argument(self):
+        checked("struct Box[T] { value: T } let b = Box[Int] { value: 1 }")
+
+    def test_generic_struct_inferred_type_argument(self):
+        checked("struct Box[T] { value: T } let b = Box { value: 1 }")
+
+    def test_generic_struct_type_argument_count(self):
+        self.assert_error(
+            "struct Box[T] { value: T } let b = Box[Int, String] { value: 1 }",
+            DiagnosticCode.TYPE_ARGUMENT_COUNT,
+        )
+
+    def test_generic_struct_unresolved_type_variable(self):
+        self.assert_error(
+            "struct Phantom[T] { value: Int } let p = Phantom { value: 1 }",
+            DiagnosticCode.UNRESOLVED_TYPE_VARIABLE,
+        )
+
+    def test_generic_struct_field_access(self):
+        checked(
+            "struct Box[T] { value: T } "
+            "fn unwrap[T](b: Box[T]) -> T { b.value } "
+            "let b = Box { value: 1 } print(unwrap(b))"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

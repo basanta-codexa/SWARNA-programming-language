@@ -118,6 +118,7 @@ class MapLiteral:
 class StructDeclaration:
     name: Identifier
     fields: list[Parameter]
+    type_parameters: tuple[str, ...] = ()
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
@@ -132,6 +133,7 @@ class ImplDeclaration:
 class StructConstruction:
     name: Identifier
     fields: list[tuple[Identifier, Expression]]
+    type_arguments: tuple[TypeAnnotation, ...] = ()
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 

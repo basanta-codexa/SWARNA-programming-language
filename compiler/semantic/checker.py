@@ -290,6 +290,7 @@ class TypeChecker:
         self.generic_instantiations: dict[int, tuple[Type, ...]] = {}
         self.generic_call_targets: dict[int, str] = {}
         self.structs: dict[str, dict[str, Type]] = {}
+        self.struct_type_parameters: dict[str, tuple[str, ...]] = {}
         self.enums: dict[str, dict[str, Type | None]] = {}
         self.block_depth = 0
 
@@ -306,6 +307,7 @@ class TypeChecker:
         self.expression_types = {}
         self.declared_names = set()
         self.captured_const_names = set()
+        self.struct_type_parameters = {}
         self.methods = {}
         self.self_type = None
         self.type_variables = set()
@@ -400,17 +402,23 @@ class TypeChecker:
             self.structs[name] = {}
         for stmt in declarations:
             fields: dict[str, Type] = {}
-            for field in stmt.fields:
-                field_name = field.name.name
-                if field_name in fields:
-                    self._error(
-                        f"Duplicate field '{field_name}' in struct '{stmt.name.name}'",
-                        field.name.span,
-                        "Use each field name once.",
-                        category="duplicate-field",
-                    )
-                fields[field_name] = self._resolve_type(field.type_name, None)
+            saved_type_variables = self.type_variables
+            self.type_variables = set(stmt.type_parameters)
+            try:
+                for field in stmt.fields:
+                    field_name = field.name.name
+                    if field_name in fields:
+                        self._error(
+                            f"Duplicate field '{field_name}' in struct '{stmt.name.name}'",
+                            field.name.span,
+                            "Use each field name once.",
+                            category="duplicate-field",
+                        )
+                    fields[field_name] = self._resolve_type(field.type_name, None)
+            finally:
+                self.type_variables = saved_type_variables
             self.structs[stmt.name.name] = fields
+            self.struct_type_parameters[stmt.name.name] = tuple(stmt.type_parameters)
 
     def _declare_functions(self, program: Program) -> None:
         seen: set[str] = set()
@@ -751,7 +759,21 @@ class TypeChecker:
             return Type.map_of(key_type, value_type)
         if type_name.name in self.type_variables and not type_name.arguments:
             return Type(type_name.name, is_variable=True)
-        if (type_name.name in self.structs or type_name.name in self.enums) and not type_name.arguments:
+        if type_name.name in self.structs:
+            params = self.struct_type_parameters.get(type_name.name, ())
+            if len(type_name.arguments) != len(params):
+                self._error(
+                    f"Struct '{type_name.name}' expects {len(params)} type arguments, "
+                    f"got {len(type_name.arguments)}",
+                    type_name.span,
+                    "Pass one type argument per declared type parameter.",
+                    category="type-argument-count",
+                )
+            return Type(
+                type_name.name,
+                tuple(self._resolve_type(argument, None) for argument in type_name.arguments),
+            )
+        if type_name.name in self.enums and not type_name.arguments:
             return Type(type_name.name)
         self._error(
             f"Unknown type '{type_name.name}'",
@@ -1256,7 +1278,56 @@ class TypeChecker:
                     "Declare the struct before constructing it.",
                     category="unknown-struct",
                 )
+            params = self.struct_type_parameters.get(name, ())
             declared = self.structs[name]
+            value_types = {
+                field_name.name: self.check_expression(value)
+                for field_name, value in expr.fields
+            }
+            if expr.type_arguments:
+                if len(expr.type_arguments) != len(params):
+                    self._error(
+                        f"Struct '{name}' expects {len(params)} type arguments, "
+                        f"got {len(expr.type_arguments)}",
+                        expr.span,
+                        "Pass one type argument per declared type parameter.",
+                        category="type-argument-count",
+                    )
+                resolved = tuple(
+                    self._resolve_type(argument, Type.UNKNOWN)
+                    for argument in expr.type_arguments
+                )
+            else:
+                substitution: dict[str, Type] = {}
+                if params:
+                    for field_name, value in expr.fields:
+                        if field_name.name not in declared:
+                            self._error(
+                                f"Struct '{name}' has no field '{field_name.name}'",
+                                field_name.span,
+                                "Use a field declared on the struct.",
+                                category="unknown-field",
+                            )
+                        self._unify(
+                            declared[field_name.name],
+                            value_types[field_name.name],
+                            substitution,
+                            value.span,
+                        )
+                    missing = [param for param in params if param not in substitution]
+                    if missing:
+                        self._error(
+                            f"Cannot infer type variable '{missing[0]}' for struct '{name}'",
+                            expr.span,
+                            "Supply type arguments explicitly, or use the variable in a field.",
+                            category="unresolved-type-variable",
+                        )
+                resolved = tuple(substitution[param] for param in params)
+            substitution = dict(zip(params, resolved))
+            instantiated = {
+                field_name: self._substitute(field_type, substitution)
+                for field_name, field_type in declared.items()
+            }
             seen: set[str] = set()
             for field_name, value in expr.fields:
                 if field_name.name in seen:
@@ -1266,31 +1337,33 @@ class TypeChecker:
                         "Provide each field once.",
                         category="duplicate-field",
                     )
-                if field_name.name not in declared:
+                if field_name.name not in instantiated:
                     self._error(
                         f"Struct '{name}' has no field '{field_name.name}'",
                         field_name.span,
                         "Use a field declared on the struct.",
                         category="unknown-field",
                     )
-                value_type = self.check_expression(value)
-                if not self._is_assignable(declared[field_name.name], value_type):
+                value_type = value_types[field_name.name]
+                if not self._is_assignable(instantiated[field_name.name], value_type):
                     self._error(
-                        f"Cannot assign {value_type.label} to field '{field_name.name}' of type {declared[field_name.name].label}",
+                        f"Cannot assign {value_type.label} to field '{field_name.name}' "
+                        f"of type {instantiated[field_name.name].label}",
                         value.span,
                         "Make the value match the field type.",
                         category="field-type-mismatch",
                     )
                 seen.add(field_name.name)
-            missing = [field for field in declared if field not in seen]
-            if missing:
+            missing_fields = [field for field in instantiated if field not in seen]
+            if missing_fields:
                 self._error(
-                    f"Missing field(s) for struct '{name}': {', '.join(missing)}",
+                    f"Missing field(s) for struct '{name}': {', '.join(missing_fields)}",
                     expr.span,
                     "Provide every declared field.",
                     category="missing-field",
                 )
-            return Type(name)
+            self.generic_instantiations[id(expr)] = resolved
+            return Type(name, resolved)
 
         if isinstance(expr, FieldAccess):
             object_type = self.check_expression(expr.object)
@@ -2478,14 +2551,19 @@ class TypeChecker:
         return left in (Type.INT, Type.FLOAT) and right in (Type.INT, Type.FLOAT)
 
     def _struct_fields(self, type: Type, span: SourceSpan | None) -> dict[str, Type]:
-        if type.arguments or type.name not in self.structs:
+        params = self.struct_type_parameters.get(type.name)
+        if params is None or len(type.arguments) != len(params):
             self._error(
                 f"Type '{type.label}' is not a struct",
                 span,
                 "Use a declared struct value before accessing a field.",
                 category="not-a-struct",
             )
-        return self.structs[type.name]
+        substitution = dict(zip(params, type.arguments))
+        return {
+            name: self._substitute(field_type, substitution)
+            for name, field_type in self.structs[type.name].items()
+        }
 
     @staticmethod
     def _error(
