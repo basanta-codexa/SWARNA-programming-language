@@ -168,6 +168,35 @@ CASES: dict[str, str] = {
         "} "
         "print(make(10)(1))"
     ),
+    "method_on_struct": (
+        "struct Point { x: Int } "
+        "impl Point { fn get_x(self) -> Int { self.x } } "
+        "let p = Point { x: 7 } print(p.get_x())"
+    ),
+    "method_with_arguments": (
+        "struct P { x: Int } "
+        "impl P { fn add(self, n: Int) -> Int { self.x + n } } "
+        "let p = P { x: 1 } print(p.add(2))"
+    ),
+    "method_on_enum": (
+        "enum Status { Ready } "
+        "impl Status { fn code(self) -> Int { 1 } } "
+        "let s = Status.Ready print(s.code())"
+    ),
+    "method_calls_another_method": (
+        "struct P { x: Int } "
+        "impl P { "
+        "fn one(self) -> Int { 1 } "
+        "fn two(self) -> Int { self.one() + 1 } "
+        "} "
+        "let p = P { x: 0 } print(p.two())"
+    ),
+    "method_call_inside_anonymous_function": (
+        "struct P { x: Int } "
+        "impl P { fn f(self) -> Int { self.x + 1 } } "
+        "let g = fn(p: P) -> Int { p.f() } "
+        "let p = P { x: 1 } print(g(p))"
+    ),
 }
 
 

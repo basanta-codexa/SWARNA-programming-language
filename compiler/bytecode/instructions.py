@@ -77,6 +77,7 @@ class Op(Enum):
     CALL = auto()
     FN_VALUE = auto()
     CALL_VALUE = auto()
+    METHOD_CALL = auto()
     RETURN = auto()
     HALT = auto()
 

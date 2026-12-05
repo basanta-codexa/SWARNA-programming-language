@@ -18,6 +18,7 @@ from compiler.ast.nodes import (
     Identifier,
     IfExpression,
     IfStatement,
+    ImplDeclaration,
     IndexAssignmentStatement,
     IndexExpression,
     IntegerLiteral,
@@ -73,8 +74,10 @@ class Compiler:
         for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
                 self.compile_function(stmt)
+            elif isinstance(stmt, ImplDeclaration):
+                self.compile_impl(stmt)
         for stmt in program.statements:
-            if isinstance(stmt, FunctionDeclaration):
+            if isinstance(stmt, (FunctionDeclaration, ImplDeclaration)):
                 continue
             self.compile_statement(stmt)
         self.emit(Op.HALT, span=program.span)
@@ -112,6 +115,45 @@ class Compiler:
             parameter_annotations=tuple(parameter.type_name for parameter in stmt.parameters),
             return_annotation=stmt.return_type,
         )
+
+    def compile_impl(self, stmt: ImplDeclaration) -> None:
+        for method in stmt.methods:
+            name = f"@method:{stmt.type_name.name}:{method.name.name}"
+            if name in self.functions:
+                raise RuntimeError(f"Duplicate method '{method.name.name}'")
+            saved_instructions = self.instructions
+            saved_loops = self.loop_stack
+            saved_try_depth = self.try_depth
+            saved_catch_depth = self.catch_depth
+            saved_annotations = self.annotations
+            self.instructions = []
+            self.loop_stack = []
+            self.try_depth = 0
+            self.catch_depth = 0
+            self.annotations = {}
+            try:
+                self.compile_expression(method.body)
+                self.emit(
+                    Op.RETURN,
+                    span=method.body.span if method.body.span is not None else method.span,
+                )
+                instructions = tuple(self.instructions)
+            finally:
+                self.instructions = saved_instructions
+                self.loop_stack = saved_loops
+                self.try_depth = saved_try_depth
+                self.catch_depth = saved_catch_depth
+                self.annotations = saved_annotations
+            self.functions[name] = FunctionInfo(
+                name=name,
+                parameters=tuple(parameter.name.name for parameter in method.parameters),
+                instructions=instructions,
+                span=method.name.span,
+                parameter_annotations=tuple(
+                    parameter.type_name for parameter in method.parameters
+                ),
+                return_annotation=method.return_type,
+            )
 
     def _register_anonymous_function(self, expr: AnonymousFunction) -> str:
         name = f"@lambda:{self.anonymous_count}"
@@ -497,6 +539,16 @@ class Compiler:
             self.emit(Op.INDEX, span=expr.index.span)
             return
         if isinstance(expr, CallExpression):
+            if isinstance(expr.callee, FieldAccess):
+                self.compile_expression(expr.callee.object)
+                for argument in expr.arguments:
+                    self.compile_expression(argument)
+                self.emit(
+                    Op.METHOD_CALL,
+                    (expr.callee.name.name, len(expr.arguments)),
+                    expr.span,
+                )
+                return
             if not isinstance(expr.callee, Identifier):
                 self.compile_expression(expr.callee)
                 for argument in expr.arguments:

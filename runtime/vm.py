@@ -988,6 +988,8 @@ class VM:
                     )
                 elif ins.op == Op.CALL_VALUE:
                     self._call_value(ins)
+                elif ins.op == Op.METHOD_CALL:
+                    self._method_call(ins)
                 elif ins.op == Op.RETURN:
                     if not allow_return:
                         raise SwarnaRuntimeError(
@@ -1082,6 +1084,43 @@ class VM:
         self.stack.extend(arguments)
         self._call_function_value(callee, argument_count, ins)
 
+    def _method_call(self, ins: Instruction) -> None:
+        target = ins.arg
+        if not isinstance(target, tuple) or len(target) != 2:
+            raise SwarnaRuntimeError(
+                "Invalid METHOD_CALL target",
+                ins.span,
+                hint="The bytecode compiler produced an invalid call.",
+            )
+        name, argument_count = target
+        if not isinstance(name, str) or not isinstance(argument_count, int) or argument_count < 0:
+            raise SwarnaRuntimeError(
+                "Invalid METHOD_CALL target",
+                ins.span,
+                hint="The bytecode compiler produced an invalid call.",
+            )
+        if len(self.stack) < argument_count + 1:
+            raise SwarnaRuntimeError(
+                "Stack underflow on METHOD_CALL",
+                ins.span,
+                hint="The bytecode compiler produced an invalid stack operation.",
+            )
+        arguments = [self._pop(ins) for _ in range(argument_count)]
+        arguments.reverse()
+        receiver = self._pop(ins)
+        type_name = value_type_name(receiver)
+        function = self.functions.get(f"@method:{type_name}:{name}")
+        if function is None:
+            raise SwarnaRuntimeError(
+                f"Type '{type_name}' has no method '{name}'",
+                ins.span,
+                hint="Declare the method in an impl block, or call a different method.",
+                category="unknown-method",
+            )
+        self._call_with_arguments(
+            function, argument_count + 1, ins, (), [receiver, *arguments]
+        )
+
     def _call_function_value(
         self, value: FunctionValue, argument_count: int, ins: Instruction
     ) -> None:
@@ -1101,6 +1140,7 @@ class VM:
         argument_count: int,
         ins: Instruction,
         captures: tuple[tuple[str, Cell], ...] = (),
+        arguments: list[Value] | None = None,
     ) -> None:
         if argument_count != len(function.parameters):
             raise SwarnaRuntimeError(
@@ -1108,14 +1148,15 @@ class VM:
                 ins.span,
                 hint="Pass the number of arguments in the function declaration.",
             )
-        if len(self.stack) < argument_count:
-            raise SwarnaRuntimeError(
-                "Stack underflow on CALL",
-                ins.span,
-                hint="The bytecode compiler produced an invalid stack operation.",
-            )
-        arguments = [self._pop(ins) for _ in range(argument_count)]
-        arguments.reverse()
+        if arguments is None:
+            if len(self.stack) < argument_count:
+                raise SwarnaRuntimeError(
+                    "Stack underflow on CALL",
+                    ins.span,
+                    hint="The bytecode compiler produced an invalid stack operation.",
+                )
+            arguments = [self._pop(ins) for _ in range(argument_count)]
+            arguments.reverse()
         param_anns = getattr(function, "parameter_annotations", ())
         coerced = []
         for index, value in enumerate(arguments):
@@ -1150,7 +1191,10 @@ class VM:
             local_constant = set(self.global_constant)
         for parameter, value in zip(function.parameters, arguments):
             local_env[parameter] = value
-            local_constant.discard(parameter)
+            if parameter == "self" and function.name.startswith("@method:"):
+                local_constant.add(parameter)
+            else:
+                local_constant.discard(parameter)
         iterator_depth = len(self.iterators)
         match_depth = len(self.match_frames)
         saved_handlers = self.handlers
