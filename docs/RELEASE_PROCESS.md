@@ -35,7 +35,8 @@ git push origin v0.4.0
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which:
 
-1. builds a single-file binary on Linux, Apple Silicon macOS, and Windows;
+1. builds a single-file binary on Linux, Intel macOS, Apple Silicon macOS, and
+   Windows;
 2. runs `--version` as a smoke test;
 3. uploads the assets to a GitHub Release.
 
@@ -54,10 +55,11 @@ irm https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language
 swarna --version
 ```
 
-Check that the release page lists all three assets:
+Check that the release page lists all four assets:
 
 - `swarna-linux-x86_64`
 - `swarna-macos-arm64`
+- `swarna-macos-x86_64`
 - `swarna-windows-x86_64.exe`
 
 ## Build matrix
@@ -66,6 +68,9 @@ Check that the release page lists all three assets:
 | --- | --- | --- |
 | Linux x86_64 | `ubuntu-latest` | `swarna-linux-x86_64` |
 | macOS arm64 | `macos-latest` | `swarna-macos-arm64` |
+| macOS x86_64 | `macos-15-intel` | `swarna-macos-x86_64` |
 | Windows x86_64 | `windows-latest` | `swarna-windows-x86_64.exe` |
 
-Intel macOS users can install from source with `pip install swarna`.
+`macos-15-intel` is GitHub's Intel macOS runner. GitHub plans to keep it
+available through the macOS 15 image's support window, after which Intel macOS
+users can still install from source with `pip install swarna`.

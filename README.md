@@ -16,7 +16,7 @@ This project is in an early stage of development. The current implementation sup
 
 ### Standalone binary (no Python required)
 
-Linux and Apple Silicon macOS:
+Linux and macOS (Intel and Apple Silicon):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.sh | sh

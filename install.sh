@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the latest SWARNA standalone binary on Linux or Apple Silicon macOS.
+# Install the latest SWARNA standalone binary on Linux or macOS (Intel or Apple Silicon).
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.sh | sh
@@ -33,8 +33,11 @@ esac
 
 case "$arch" in
     x86_64|amd64)
-        [ "$platform" = "linux" ] || fail "no prebuilt binary for Intel macOS yet (use pip install swarna instead)"
-        asset="swarna-linux-x86_64"
+        if [ "$platform" = "linux" ]; then
+            asset="swarna-linux-x86_64"
+        else
+            asset="swarna-macos-x86_64"
+        fi
         ;;
     arm64|aarch64)
         [ "$platform" = "macos" ] || fail "no prebuilt binary for $os $arch yet (use pip install swarna instead)"

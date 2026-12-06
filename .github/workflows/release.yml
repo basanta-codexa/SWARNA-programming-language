@@ -26,6 +26,8 @@ jobs:
             asset: swarna-linux-x86_64
           - os: macos-latest
             asset: swarna-macos-arm64
+          - os: macos-15-intel
+            asset: swarna-macos-x86_64
           - os: windows-latest
             asset: swarna-windows-x86_64.exe
     steps:

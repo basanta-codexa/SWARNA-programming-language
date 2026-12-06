@@ -67,17 +67,19 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("[project.optional-dependencies]", text)
         self.assertIn("pyinstaller", text.lower())
 
-    def test_release_workflow_ships_three_platforms(self):
+    def test_release_workflow_ships_four_platforms(self):
         text = (ROOT / ".github" / "workflows" / "release.yml").read_text(
             encoding="utf-8"
         )
         for asset in (
             "swarna-linux-x86_64",
             "swarna-macos-arm64",
+            "swarna-macos-x86_64",
             "swarna-windows-x86_64.exe",
         ):
             with self.subTest(asset=asset):
                 self.assertIn(asset, text)
+        self.assertIn("macos-15-intel", text)
         self.assertIn("softprops/action-gh-release", text)
 
     def test_installers_reference_release_assets(self):
@@ -86,6 +88,13 @@ class TestPackaging(unittest.TestCase):
                 text = (ROOT / name).read_text(encoding="utf-8")
                 self.assertIn("releases/download", text)
                 self.assertIn("SWARNA", text)
+
+    def test_shell_installer_covers_both_macos_architectures(self):
+        text = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("swarna-linux-x86_64", text)
+        self.assertIn("swarna-macos-arm64", text)
+        self.assertIn("swarna-macos-x86_64", text)
+        self.assertNotIn("no prebuilt binary for Intel macOS", text)
 
 
 if __name__ == "__main__":
