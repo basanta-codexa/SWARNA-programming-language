@@ -118,6 +118,13 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("swarna-vscode.vsix", text)
         self.assertIn("code --install-extension", text)
 
+    def test_release_publishes_checksums(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("sha256sum", release)
+        self.assertIn("SHA256SUMS", release)
+
     def test_signing_documentation_exists(self):
         text = (ROOT / "docs" / "SIGNING.md").read_text(encoding="utf-8")
         for secret in (

@@ -107,6 +107,10 @@ jobs:
           path: release
           merge-multiple: true
 
+      - name: Generate checksums
+        working-directory: release
+        run: sha256sum * > SHA256SUMS
+
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:

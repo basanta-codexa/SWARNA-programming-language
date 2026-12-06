@@ -7,6 +7,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added
+- `SHA256SUMS` is generated for every release asset.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

@@ -16,6 +16,19 @@ The install scripts download over HTTPS from GitHub Releases, and the release
 page is the source of truth for asset names. Signing adds identity and
 tamper-evidence; it does not replace downloading from the official release.
 
+Every release also publishes a `SHA256SUMS` file. Check a download before
+running it:
+
+```bash
+sha256sum --check SHA256SUMS --ignore-missing
+```
+
+```powershell
+Get-FileHash .\swarna.exe -Algorithm SHA256
+```
+
+Compare the result with the matching line in `SHA256SUMS`.
+
 ## Windows: Authenticode
 
 You need a code signing certificate whose private key is available as a

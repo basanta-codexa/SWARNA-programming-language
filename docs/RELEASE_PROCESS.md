@@ -62,13 +62,25 @@ Then download `swarna-vscode.vsix` and install it:
 code --install-extension swarna-vscode.vsix
 ```
 
-Check that the release page lists all five assets:
+Check that the release page lists all six assets:
 
 - `swarna-linux-x86_64`
 - `swarna-macos-arm64`
 - `swarna-macos-x86_64`
 - `swarna-windows-x86_64.exe`
 - `swarna-vscode.vsix`
+- `SHA256SUMS`
+
+Verify a download before running it:
+
+```bash
+sha256sum --check SHA256SUMS --ignore-missing
+```
+
+```powershell
+# Compare the printed hash with the line in SHA256SUMS.
+Get-FileHash .\swarna.exe -Algorithm SHA256
+```
 
 ## Build matrix
 
