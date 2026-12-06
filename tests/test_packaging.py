@@ -53,6 +53,40 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("--source=compiler,runtime,swarna", ci)
         self.assertIn("--fail-under=90", ci)
 
+    def test_standalone_build_files_exist(self):
+        for relative in (
+            "packaging/entry.py",
+            "packaging/swarna.spec",
+            "scripts/build_binary.py",
+        ):
+            with self.subTest(path=relative):
+                self.assertTrue((ROOT / relative).is_file())
+
+    def test_build_dependency_is_declared(self):
+        text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn("[project.optional-dependencies]", text)
+        self.assertIn("pyinstaller", text.lower())
+
+    def test_release_workflow_ships_three_platforms(self):
+        text = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        for asset in (
+            "swarna-linux-x86_64",
+            "swarna-macos-arm64",
+            "swarna-windows-x86_64.exe",
+        ):
+            with self.subTest(asset=asset):
+                self.assertIn(asset, text)
+        self.assertIn("softprops/action-gh-release", text)
+
+    def test_installers_reference_release_assets(self):
+        for name in ("install.sh", "install.ps1"):
+            with self.subTest(installer=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("releases/download", text)
+                self.assertIn("SWARNA", text)
+
 
 if __name__ == "__main__":
     unittest.main()

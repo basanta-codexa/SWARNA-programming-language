@@ -15,6 +15,7 @@ from swarna.__main__ import run_source
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "examples" / "team_averages.sw"
 TOUR = ROOT / "examples" / "language_tour.sw"
+GENERICS = ROOT / "examples" / "generics_tour.sw"
 
 
 class TestExamples(unittest.TestCase):
@@ -85,3 +86,34 @@ class TestExamples(unittest.TestCase):
             interpreted["results"],
             {"Ada": 92, "Grace": 85, "Linus": 77},
         )
+
+    def test_generics_tour_runs_in_both_engines(self):
+        def run_both():
+            program = Parser(
+                Lexer(GENERICS.read_text(encoding="utf-8"))
+            ).parse_program()
+            checker = TypeChecker()
+            checker.check(program)
+            interpreter = Interpreter()
+            interpreter.eval(
+                program,
+                checker.expression_types,
+                checker.generic_instantiations,
+            )
+            vm = VM()
+            vm.run(
+                Compiler(
+                    checker.expression_types,
+                    checker.generic_instantiations,
+                    checker.generic_call_targets,
+                ).compile(program)
+            )
+            return (
+                [format_value(value) for value in interpreter.output],
+                [format_value(value) for value in vm.output],
+            )
+
+        interpreter_output, vm_output = self._in_repo(run_both)
+        expected = ["42", "SWARNA", "3.5", "inferred"]
+        self.assertEqual(interpreter_output, expected)
+        self.assertEqual(vm_output, expected)

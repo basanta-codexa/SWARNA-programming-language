@@ -117,10 +117,11 @@ swarna --run "let scores = [72, 85, 90] let total = 0 for score in scores { tota
 swarna --run "fn add(a: Int, b: Int) -> Int { a + b } print(add(2, 3))"
 ```
 
-The repository includes a CSV example:
+The repository includes a CSV example and a generics tour:
 
 ```bash
-swarna --run examples/team_averages.sw
+swarna run examples/team_averages.sw
+swarna run examples/generics_tour.sw
 ```
 
 ## Language features
@@ -129,18 +130,21 @@ swarna --run examples/team_averages.sw
 - **Operators:** Arithmetic (`+`, `-`, `*`, `/`, `//`, `%`), comparisons, and boolean logic (`and`, `or`, `not`, `&&`, `||`, `!`).
 - **Control flow:** `if` / `else if` / `elif` / `else` (statements and expressions), `while`, `for` (lists, maps, strings), `break`, and `continue`.
 - **Error handling (v1):** `throw "message"` and `try { ... } catch e { ... }`. Caught runtime/user errors bind the error message to `e` as a `String`.
-- **Functions:** `fn` declarations, optional parameter and return annotations, `return`, recursion/mutual recursion, and local scope.
+- **Functions:** `fn` declarations, optional parameter and return annotations, `return`, recursion/mutual recursion, local scope, first-class function values, and closures.
+- **User-defined types:** `struct` declarations with fields, `enum` variants, `match` expressions, and `impl` methods with `self`.
+- **Generics:** monomorphized generic functions and structs, such as `fn identity[T](x: T) -> T` and `struct Box[T] { value: T }`, with explicit type arguments (`identity[Int](1)`) or inference from the values you pass (`identity(1)`).
 - **Collections and strings:** List and map literals, indexing, map assignment and `get`, `len`, list concatenation with `+`, string/list indexing with `start:end` slices (negative bounds allowed), string iteration, and `range(...)`.
 - **Built-ins and I/O:** `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, and `sum`. `print` accepts one or more comma-separated values and joins them with `, ` on one line: `print("Hello", 12)` prints `Hello, 12`. As an expression, `print(...)` returns `Unit` (`()`).
-- **Tooling:** Interpreter and bytecode VM execution paths, REPL, source diagnostics with hints, and `--explain` for selected error categories.
+- **Tooling:** Interpreter and bytecode VM execution paths, REPL, verb-style subcommands, source diagnostics with hints, `--check` for type-check-only runs, and `--explain` for selected error categories.
 - **Syntax:** `#` line comments. Identifiers use ASCII letters, digits, and underscores, and cannot start with a digit. String literals cannot span lines; use `\n`.
 
 ## Known limitations
 
-- No user-defined types/records, modules/imports, generics, type aliases, string interpolation, or concurrency.
+- No modules/imports, type aliases, string interpolation, or concurrency.
+- Generics are monomorphized and inferred from argument types only; traits, generic constraints (`T: Trait`), generic methods, and generic function values are not implemented yet.
 - Strings do not support element assignment; `let` lists support index assignment and both lists and strings support slicing. Maps support assignment and `get`, but not deletion or entry iteration helpers.
 - Collections are homogeneous. Map keys must be `Int`, `Float`, `String`, or `Bool`.
-- No first-class or nested functions, and no mutation of global bindings from within functions. Unannotated parameter or return types may be treated as `Unknown` at some call sites; annotate return types where call-site precision is required.
+- Closures capture the bindings they reference, but functions cannot mutate global bindings. Unannotated parameter or return types may be treated as `Unknown` at some call sites; annotate return types where call-site precision is required.
 - File I/O is limited to `read_file` and `read_csv`. There is no standard library beyond the built-ins listed above, and no formatter, debugger, or language server.
 
 ## Development
