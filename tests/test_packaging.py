@@ -108,6 +108,10 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("npm ci", release)
         self.assertIn("npx vsce package", release)
         self.assertIn("vs code extension", ci)
+        release_docs = (ROOT / "docs" / "RELEASE_PROCESS.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("swarna-vscode.vsix", release_docs)
 
     def test_editor_docs_link_the_packaged_extension(self):
         text = (ROOT / "docs" / "EDITOR_SUPPORT.md").read_text(encoding="utf-8")

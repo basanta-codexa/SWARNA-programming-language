@@ -37,8 +37,9 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`, which:
 
 1. builds a single-file binary on Linux, Intel macOS, Apple Silicon macOS, and
    Windows;
-2. runs `--version` as a smoke test;
-3. uploads the assets to a GitHub Release.
+2. packages the VS Code extension;
+3. runs `--version` as a smoke test;
+4. uploads the assets to a GitHub Release.
 
 You can also start the workflow manually from the Actions tab and pass the
 tag name to publish.
@@ -55,12 +56,19 @@ irm https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language
 swarna --version
 ```
 
-Check that the release page lists all four assets:
+Then download `swarna-vscode.vsix` and install it:
+
+```bash
+code --install-extension swarna-vscode.vsix
+```
+
+Check that the release page lists all five assets:
 
 - `swarna-linux-x86_64`
 - `swarna-macos-arm64`
 - `swarna-macos-x86_64`
 - `swarna-windows-x86_64.exe`
+- `swarna-vscode.vsix`
 
 ## Build matrix
 
