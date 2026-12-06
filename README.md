@@ -7,6 +7,7 @@ This project is in an early stage of development. The current implementation sup
 ## Documentation
 
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
+- [Tutorial](docs/TUTORIAL.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
 - [Editor support](docs/EDITOR_SUPPORT.md)
@@ -148,7 +149,7 @@ swarna run examples/generics_tour.sw
 - Strings do not support element assignment; `let` lists support index assignment and both lists and strings support slicing. Maps support assignment and `get`, but not deletion or entry iteration helpers.
 - Collections are homogeneous. Map keys must be `Int`, `Float`, `String`, or `Bool`.
 - Closures capture the bindings they reference, but functions cannot mutate global bindings. Unannotated parameter or return types may be treated as `Unknown` at some call sites; annotate return types where call-site precision is required.
-- File I/O is limited to `read_file` and `read_csv`. There is no standard library beyond the built-ins listed above, and no formatter, debugger, or language server.
+- File I/O is limited to `read_file` and `read_csv`. There is no standard library beyond the built-ins listed above, and no formatter, debugger, or package manager.
 
 ## Development
 

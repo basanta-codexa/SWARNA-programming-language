@@ -1,0 +1,250 @@
+# SWARNA in 15 minutes
+
+A hands-on tour of the language. Every example is a complete program; save it
+to a `.sw` file and run it with `swarna run file.sw`.
+
+If SWARNA is not installed yet, start with the
+[standalone binary or source install](../README.md#installation).
+
+## 1. Run something
+
+```bash
+swarna --run "print(\"Hello, SWARNA\")"
+```
+
+Or write `hello.sw`:
+
+```swarna
+print("Hello, SWARNA")
+```
+
+```bash
+swarna run hello.sw
+```
+
+Useful commands while learning:
+
+| Command | What it does |
+| --- | --- |
+| `swarna run file.sw` | Run a program on the interpreter. |
+| `swarna vm file.sw` | Run the same program on the bytecode VM. |
+| `swarna check file.sw` | Parse and type-check without running. |
+| `swarna repl` | Interactive session; bindings persist between lines. |
+
+## 2. Bindings and types
+
+```swarna
+let name = "Ada"
+let score = 92
+const pi = 3.14
+let passed = score >= 60
+
+print(name, score, passed)
+```
+
+`print` joins values with `, `, so this prints `Ada, 92, true`.
+
+Types are inferred. Annotate when you want the checker to enforce a type or
+when inference needs help:
+
+```swarna
+let total: Int = 0
+let names: List[String] = ["Ada", "Grace"]
+let ages: Map[String, Int] = {"Ada": 36}
+```
+
+`let` bindings are mutable; `const` bindings are not. The core types are `Int`,
+`Float`, `String`, `Bool`, `Unit` (`()`), `List[T]`, and `Map[K, V]`.
+
+## 3. Control flow
+
+`if` is an expression, so it can produce a value:
+
+```swarna
+let score = 85
+let label = if score >= 90 { "A" } else if score >= 80 { "B" } else { "C" }
+print(label)
+```
+
+Loops are statements:
+
+```swarna
+let total = 0
+for n in [1, 2, 3, 4] {
+    total = total + n
+}
+print(total)
+
+let countdown = 3
+while countdown > 0 {
+    print(countdown)
+    countdown = countdown - 1
+}
+```
+
+`break` exits a loop and `continue` skips to the next iteration.
+
+## 4. Functions
+
+```swarna
+fn add(a: Int, b: Int) -> Int {
+    a + b
+}
+
+fn greet(name: String) {
+    print("Hello, " + name)
+}
+
+print(add(2, 3))
+greet("SWARNA")
+```
+
+A function returns its last expression. Use `return` when you want to exit
+early. Parameter and return annotations are optional, but annotating them gives
+better errors and more precise calls.
+
+## 5. Lists, maps, and strings
+
+```swarna
+let scores = [92, 85, 77]
+
+print(len(scores))
+print(scores[0])
+print(scores[1:3])          # slicing; negative bounds are allowed
+
+let by_name: Map[String, Int] = {"Ada": 92}
+by_name["Grace"] = 85
+print(get(by_name, "Ada", 0))
+
+for score in scores {
+    print(score)
+}
+```
+
+Strings behave like lists of characters for indexing, slicing, and iteration:
+
+```swarna
+let text = "SWARNA"
+print(text[0])
+print(text[1:4])
+print(upper(text), lower(text))
+print(contains(text, "WAR"))
+```
+
+Lists can be concatenated with `+`, and `append` adds an item to a `let` list:
+
+```swarna
+let xs = [1, 2]
+append(xs, 3)
+print(xs + [4])
+```
+
+## 6. Structs and methods
+
+```swarna
+struct Point {
+    x: Int
+    y: Int
+}
+
+impl Point {
+    fn length_squared(self) -> Int {
+        self.x * self.x + self.y * self.y
+    }
+}
+
+let p = Point { x: 3, y: 4 }
+print(p.length_squared())
+
+# Structs are values: q is a copy, not a reference.
+let q = p
+q.x = 10
+print(p.x, q.x)   # 3, 10
+```
+
+Field writes replace the value in the binding rather than mutating a shared
+object.
+
+## 7. Enums and match
+
+```swarna
+enum Status {
+    Pending,
+    Done,
+    Failed(String)
+}
+
+fn describe(status: Status) -> String {
+    match status {
+        Pending => "pending",
+        Done => "done",
+        Failed(reason) => "failed: " + reason
+    }
+}
+
+print(describe(Status.Done))
+print(describe(Status.Failed("timeout")))
+```
+
+`match` must cover every variant. A payload such as `Failed(reason)` binds the
+payload for that arm. Use `_` as a wildcard when you do not need every variant.
+
+## 8. Generics
+
+Generic functions and structs are monomorphized: each concrete type gets its
+own specialized code.
+
+```swarna
+fn identity[T](value: T) -> T {
+    value
+}
+
+struct Box[T] {
+    value: T
+}
+
+let number = Box { value: 42 }
+let label = Box[String] { value: "SWARNA" }
+
+print(identity(3.5))
+print(identity("inferred"))
+print(number.value)
+print(label.value)
+```
+
+Type arguments are inferred from the values you pass. Write them explicitly
+(`identity[Int](1)`) when a type parameter does not appear in an argument.
+
+## 9. Errors
+
+```swarna
+try {
+    throw "something went wrong"
+} catch error {
+    print("Caught: " + error)
+}
+```
+
+`throw` raises a runtime error and `catch` binds its message as a `String`.
+Type errors are still caught before the program runs; use `swarna check` to see
+them without executing anything.
+
+## 10. Editor support
+
+The VS Code extension highlights `.sw` files and runs the SWARNA language
+server for live diagnostics, document symbols, and completion. See
+[Editor support](EDITOR_SUPPORT.md) for VS Code, Neovim, and other LSP clients.
+
+## Where to go next
+
+- `examples/language_tour.sw` — lists, maps, strings, loops, and errors.
+- `examples/generics_tour.sw` — generic functions and structs.
+- `examples/team_averages.sw` — reading a CSV file and computing averages.
+- The [language feature list](../README.md#language-features) and
+  [known limitations](../README.md#known-limitations).
+
+```bash
+swarna run examples/language_tour.sw
+swarna run examples/generics_tour.sw
+swarna run examples/team_averages.sw
+```
