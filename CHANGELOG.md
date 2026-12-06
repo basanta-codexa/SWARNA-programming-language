@@ -7,6 +7,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Added
 - Struct declarations (`struct Name { field: Type, ... }`), construction (`Name { field: value, ... }`), field access, and field assignment, with nominal types, `let`/`const` mutability rules, and identical interpreter and VM behavior.
 - Nested struct field reads and writes with value semantics.
@@ -18,18 +20,29 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `EnumValue` runtime representation with `Name.Variant(payload)` formatting and `<cycle>` handling.
 - `ENUM_NEW`, `ENUM_TAG`, `ENUM_PAYLOAD`, `ENUM_MATCH_FAIL`, `BIND_NAME`, and `UNBIND_NAME` bytecode opcodes; enums and matching run identically in the interpreter and VM.
 - Stable diagnostic codes `E0211`–`E0217` for enum and match errors.
-- A typed HIR node vocabulary and AST-to-HIR lowering for all currently supported constructs, with both example programs verified through it. HIR is analysis-only; no backend consumes it yet.
-- Architecture decision records for the CLI grammar, typed HIR, structs, and enums/matching under `docs/decisions/`.
+- A typed HIR node vocabulary and AST-to-HIR lowering for all currently supported constructs. HIR is analysis-only; no backend consumes it yet.
+- Methods declared with `impl Type { fn name(self, ...) -> T { ... } }`, immutable value-semantics `self`, and synthetic `@method:Type:name` functions; `METHOD_CALL` runs them in both engines.
+- First-class function values and closures, including capture of enclosing bindings, `FN_VALUE`/`CALL_VALUE`, and interpreter/VM parity.
+- Generic functions (`fn identity[T](x: T) -> T`) with explicit (`identity[Int](42)`) or inferred (`identity(42)`) type arguments, monomorphized per concrete type tuple.
+- Generic structs (`struct Box[T] { value: T }`) with explicit or inferred construction, substituted field types, and generic functions over them.
+- Stable diagnostic codes `E0229`–`E0235` for generic declaration, inference, and argument errors.
+- Architecture decision records 0001–0011 covering the CLI grammar, typed HIR, structs, enums, first-class functions, methods, generic representation, inference, constraints, trait dispatch, and CLI aliases. Traits and constraints are specified but not implemented yet.
+- Standalone single-file binaries built with PyInstaller (`packaging/swarna.spec`, `scripts/build_binary.py`) for Linux x86_64, macOS arm64, and Windows x86_64.
+- A `binary` CI job that builds and smoke-tests the standalone executable on every push, and a `Release` workflow that publishes binaries when a `v*` tag is pushed.
+- One-line installers (`install.sh`, `install.ps1`) and `docs/RELEASE_PROCESS.md`.
+- CLI subcommand aliases (`run`, `check`, `repl`, `lex`, `parse`, `bytecode`, `vm`, `version`, `help`) and a `--check` mode that parses and type-checks without executing.
+- `examples/generics_tour.sw`.
 
 ### Changed
-- `struct` and `match` are now reserved keywords and can no longer be used as binding, function, or parameter names.
-- `enum` is now a reserved keyword and can no longer be used as a binding, function, or parameter name.
+- `struct`, `enum`, and `match` are now reserved keywords and can no longer be used as binding, function, or parameter names.
+- Functions are first-class values, and anonymous functions capture the bindings they reference.
 - Coverage is enforced in CI with a 90% statement-coverage floor; current coverage is 94%.
 
 ### Migration Notes
-- If you used `struct` as an identifier, rename it. Construction braces are recognized only for names declared as structs, so existing block syntax such as `for x in xs { ... }` is unchanged.
-- If you used `enum` or `match` as an identifier, rename it. `_` remains a valid identifier outside match-pattern position.
+- If you used `struct`, `enum`, or `match` as an identifier, rename it. Construction braces are recognized only for names declared as structs, so existing block syntax such as `for x in xs { ... }` is unchanged. `_` remains a valid identifier outside match-pattern position.
 - Struct field writes replace the binding's value rather than mutating a shared object, so code that expected reference semantics should keep and reassign the updated struct.
+- Generic type arguments are inferred from argument types only. Pass them explicitly when a type parameter does not appear in an argument.
+- Subcommand aliases are additive; every existing flag and positional-source behavior still works.
 
 ## [0.2.0] - 2026-11-27
 

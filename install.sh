@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.sh | sh
 #
 # Environment variables:
-#   SWARNA_VERSION      install a specific tag, for example v0.2.0
+#   SWARNA_VERSION      install a specific tag, for example v0.4.0
 #   SWARNA_INSTALL_DIR  install somewhere other than ~/.local/bin
 set -eu
 

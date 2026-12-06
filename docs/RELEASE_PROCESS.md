@@ -29,8 +29,8 @@ SWARNA ships two ways:
 ## 2. Tag and publish
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which:

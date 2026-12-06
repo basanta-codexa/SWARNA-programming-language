@@ -4,7 +4,7 @@
 #   irm https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.ps1 | iex
 #
 # Environment variables:
-#   SWARNA_VERSION        install a specific tag, for example v0.2.0
+#   SWARNA_VERSION        install a specific tag, for example v0.4.0
 #   SWARNA_INSTALL_DIR    install somewhere other than %LOCALAPPDATA%\Programs\swarna
 #   SWARNA_ADD_TO_PATH    set to 1 to add the install directory to your user PATH
 

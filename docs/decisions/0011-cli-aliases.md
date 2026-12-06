@@ -70,7 +70,7 @@ swarna vm "print(3 * 4)"         # 12
 swarna check "print(1)"          # no output, exit 0
 swarna check 'let x = 1 + "a"'   # diagnostic, exit 1
 swarna --run "print(9)"          # 9, unchanged
-swarna --version                 # swarna 0.2.0
+swarna --version                 # swarna 0.4.0
 ```
 
 `tests/test_cli_aliases.py` covers every alias, the `check` success and error
