@@ -33,6 +33,16 @@ The extension tries the configured path first, then `swarna` on `PATH`, then
 
 ## Running from source
 
+The extension is also attached to every
+[GitHub release](https://github.com/basanta-codexa/SWARNA-programming-language/releases)
+as `swarna-vscode.vsix`. Install it with:
+
+```bash
+code --install-extension swarna-vscode.vsix
+```
+
+To work on the extension itself:
+
 ```bash
 cd editors/vscode
 npm install

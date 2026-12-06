@@ -97,6 +97,22 @@ class TestPackaging(unittest.TestCase):
         self.assertNotIn("no prebuilt binary for Intel macOS", text)
 
 
+    def test_release_packages_vscode_extension(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("swarna-vscode.vsix", release)
+        self.assertIn("editors/vscode", release)
+        self.assertIn("npm ci", release)
+        self.assertIn("npx vsce package", release)
+        self.assertIn("vs code extension", ci)
+
+    def test_editor_docs_link_the_packaged_extension(self):
+        text = (ROOT / "docs" / "EDITOR_SUPPORT.md").read_text(encoding="utf-8")
+        self.assertIn("swarna-vscode.vsix", text)
+        self.assertIn("code --install-extension", text)
+
     def test_signing_documentation_exists(self):
         text = (ROOT / "docs" / "SIGNING.md").read_text(encoding="utf-8")
         for secret in (

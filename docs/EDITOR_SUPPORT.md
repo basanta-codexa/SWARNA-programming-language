@@ -65,7 +65,21 @@ The extension tries these in order:
 2. `swarna` (or `swarna.exe`) on `PATH`,
 3. `python -m swarna lsp` (or `python3` on Linux/macOS).
 
-### Build and install
+### Install from a release
+
+Every release attaches a packaged extension. Download
+`swarna-vscode.vsix` from the
+[latest release](https://github.com/basanta-codexa/SWARNA-programming-language/releases/latest/download/swarna-vscode.vsix)
+and install it:
+
+```bash
+code --install-extension swarna-vscode.vsix
+```
+
+The extension is not published to the VS Code Marketplace yet, so install the
+`.vsix` directly.
+
+### Build from source
 
 ```bash
 cd editors/vscode

@@ -62,3 +62,29 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[build]"
           python scripts/build_binary.py --clean
+
+  extension:
+    name: vs code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install extension dependencies
+        working-directory: editors/vscode
+        run: npm ci
+
+      - name: Package extension
+        working-directory: editors/vscode
+        run: npx vsce package --out swarna-extension.vsix
+
+      - name: Verify package
+        working-directory: editors/vscode
+        shell: bash
+        run: test -s swarna-extension.vsix

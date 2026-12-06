@@ -66,9 +66,39 @@ jobs:
           path: release/${{ matrix.asset }}
           if-no-files-found: error
 
+  extension:
+    name: package vs code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install extension dependencies
+        working-directory: editors/vscode
+        run: npm ci
+
+      - name: Package extension
+        working-directory: editors/vscode
+        run: |
+          mkdir -p release
+          npx vsce package --out release/swarna-vscode.vsix
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarna-vscode
+          path: editors/vscode/release/swarna-vscode.vsix
+          if-no-files-found: error
+
   release:
     name: publish release
-    needs: build
+    needs: [build, extension]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
