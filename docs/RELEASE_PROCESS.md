@@ -74,3 +74,11 @@ Check that the release page lists all four assets:
 `macos-15-intel` is GitHub's Intel macOS runner. GitHub plans to keep it
 available through the macOS 15 image's support window, after which Intel macOS
 users can still install from source with `pip install swarna`.
+
+## Code signing
+
+The release binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper
+may warn on first launch. Real signing needs certificates and repository
+secrets that are not available yet. The exact secrets, workflow steps, and
+verification commands are in [SIGNING.md](SIGNING.md); add them without
+changing the asset names.

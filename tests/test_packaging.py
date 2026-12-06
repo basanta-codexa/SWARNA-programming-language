@@ -97,5 +97,19 @@ class TestPackaging(unittest.TestCase):
         self.assertNotIn("no prebuilt binary for Intel macOS", text)
 
 
+    def test_signing_documentation_exists(self):
+        text = (ROOT / "docs" / "SIGNING.md").read_text(encoding="utf-8")
+        for secret in (
+            "WINDOWS_CERTIFICATE",
+            "MACOS_CERTIFICATE",
+            "MACOS_NOTARY_APPLE_ID",
+        ):
+            with self.subTest(secret=secret):
+                self.assertIn(secret, text)
+        self.assertIn("codesign", text)
+        self.assertIn("signtool", text)
+        self.assertIn("unsigned", text)
+
+
 if __name__ == "__main__":
     unittest.main()
