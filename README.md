@@ -9,6 +9,7 @@ This project is in an early stage of development. The current implementation sup
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
+- [Editor support](docs/EDITOR_SUPPORT.md)
 - [Release process](docs/RELEASE_PROCESS.md)
 
 ## Installation

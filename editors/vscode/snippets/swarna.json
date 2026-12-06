@@ -1,0 +1,83 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:value}: ${3:Int}) -> ${4:Int} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Function declaration"
+  },
+  "Generic function": {
+    "prefix": "fngen",
+    "body": [
+      "fn ${1:identity}[${2:T}](${3:value}: ${2:T}) -> ${2:T} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Generic function declaration"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name} {",
+      "\t${2:field}: ${3:Int}",
+      "}"
+    ],
+    "description": "Struct declaration"
+  },
+  "Generic struct": {
+    "prefix": "structgen",
+    "body": [
+      "struct ${1:Box}[${2:T}] {",
+      "\t${3:value}: ${2:T}",
+      "}"
+    ],
+    "description": "Generic struct declaration"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "\t${2:Variant1},",
+      "\t${3:Variant2}(${4:Int})",
+      "}"
+    ],
+    "description": "Enum declaration"
+  },
+  "Match expression": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "\t${2:Variant} => ${3:result},",
+      "\t_ => ${4:fallback},",
+      "}"
+    ],
+    "description": "Match expression"
+  },
+  "For loop": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "For loop"
+  },
+  "While loop": {
+    "prefix": "while",
+    "body": [
+      "while ${1:condition} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "While loop"
+  },
+  "Let binding": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name} = ${2:value}"
+    ],
+    "description": "Let binding"
+  }
+}

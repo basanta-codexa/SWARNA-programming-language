@@ -1,0 +1,75 @@
+{
+  "name": "swarna",
+  "displayName": "SWARNA",
+  "description": "SWARNA language support: syntax highlighting, live diagnostics, symbols, and completion.",
+  "version": "0.1.0",
+  "publisher": "basanta-codexa",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/basanta-codexa/SWARNA-programming-language.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "swarna",
+    "language",
+    "language-server"
+  ],
+  "activationEvents": [
+    "onLanguage:swarna"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "swarna",
+        "aliases": [
+          "SWARNA",
+          "swarna"
+        ],
+        "extensions": [
+          ".sw"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "swarna",
+        "scopeName": "source.swarna",
+        "path": "./syntaxes/swarna.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "swarna",
+        "path": "./snippets/swarna.json"
+      }
+    ],
+    "configuration": {
+      "title": "SWARNA",
+      "properties": {
+        "swarna.server.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the swarna executable. Leave empty to use swarna from PATH, then fall back to `python -m swarna`."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.2.0"
+  },
+  "scripts": {
+    "package": "vsce package"
+  }
+}

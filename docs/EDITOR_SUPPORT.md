@@ -1,0 +1,97 @@
+# Editor support
+
+SWARNA ships a Language Server Protocol (LSP) server and a VS Code extension.
+Any editor that can run an LSP client can use the server.
+
+## Language server
+
+The server is built into the `swarna` command and also available as a
+standalone console script:
+
+```bash
+swarna lsp        # or: swarna-lsp
+python -m swarna lsp
+python -m swarna_lsp
+```
+
+It speaks JSON-RPC 2.0 over stdio with the standard `Content-Length` framing.
+
+### Capabilities
+
+| Feature | Method | Notes |
+| --- | --- | --- |
+| Diagnostics | `textDocument/publishDiagnostics` | Runs the real parser and type checker on open, change, and save. |
+| Document symbols | `textDocument/documentSymbol` | Top-level structs, enums, functions, impl blocks, and bindings; methods appear as impl children. |
+| Completion | `textDocument/completion` | Keywords, built-in types, and built-in functions. |
+
+Sync is full-document (`change: 1`): the client sends the whole buffer on every
+change. SWARNA files are small, and this keeps the server simple and correct.
+
+Positions use UTF-16 code units, as LSP requires, so diagnostics stay aligned
+when strings contain emoji or other non-BMP characters.
+
+### Diagnostic mapping
+
+| LSP field | Value |
+| --- | --- |
+| `severity` | `1` (error) |
+| `source` | `swarna` |
+| `code` | The stable code, such as `E0202` |
+| `message` | The checker message, followed by the hint when present |
+
+### Current limits
+
+- The checker reports the first error and stops, so a file shows one diagnostic
+  at a time until it is fixed. Reporting multiple errors needs a checker change.
+- No rename, formatting, hover, or code actions yet.
+- Full sync only; incremental sync is a later optimization.
+
+## VS Code extension
+
+The extension lives in [`editors/vscode`](../editors/vscode/README.md).
+
+It contributes:
+
+- the `swarna` language for `.sw` files,
+- a TextMate grammar for syntax highlighting,
+- snippets for functions, generics, structs, enums, matches, and loops,
+- a language client that starts `swarna lsp`.
+
+### Server discovery
+
+The extension tries these in order:
+
+1. `swarna.server.path` from settings,
+2. `swarna` (or `swarna.exe`) on `PATH`,
+3. `python -m swarna lsp` (or `python3` on Linux/macOS).
+
+### Build and install
+
+```bash
+cd editors/vscode
+npm install
+npm run package
+code --install-extension swarna-0.1.0.vsix
+```
+
+For development, open `editors/vscode` in VS Code and press `F5` to launch an
+Extension Development Host.
+
+## Other editors
+
+Point the editor's LSP client at `swarna lsp` with language id `swarna` and
+file extension `.sw`. For example, in Neovim's built-in LSP:
+
+```lua
+vim.lsp.start({
+  name = "swarna",
+  cmd = { "swarna", "lsp" },
+  root_dir = vim.fn.getcwd(),
+})
+```
+
+## Tests
+
+`tests/test_lsp.py` drives the server directly with framed messages.
+`tests/test_vscode_extension.py` validates the extension manifest, grammar,
+language configuration, snippets, and client wiring. The CI suite covers both.
