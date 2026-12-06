@@ -1,0 +1,431 @@
+"""A small Language Server Protocol implementation for SWARNA.
+
+The server speaks JSON-RPC 2.0 over stdio using the framing LSP defines. It
+reuses the real parser and type checker, so the diagnostics shown in an editor
+are the same diagnostics the CLI reports.
+
+Supported requests and notifications:
+
+- ``initialize`` / ``initialized`` / ``shutdown`` / ``exit``
+- ``textDocument/didOpen`` / ``didChange`` / ``didSave`` / ``didClose``
+- ``textDocument/documentSymbol``
+- ``textDocument/completion``
+
+Diagnostics are published after every open, change, and save. The server uses
+full document sync because SWARNA files are small and this keeps the first
+implementation simple and correct.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass, field
+from typing import Any, BinaryIO
+
+from compiler.ast.nodes import (
+    EnumDeclaration,
+    FunctionDeclaration,
+    ImplDeclaration,
+    LetStatement,
+    Program,
+    StructDeclaration,
+)
+from compiler.diagnostics import DiagnosticCode, DiagnosticError, SourceSpan
+from compiler.lexer.lexer import Lexer
+from compiler.parser.parser import Parser
+from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
+from swarna import __version__
+
+JSONRPC_VERSION = "2.0"
+
+# JSON-RPC error codes used by the server.
+METHOD_NOT_FOUND = -32601
+INVALID_PARAMS = -32602
+
+# LSP SymbolKind values.
+SYMBOL_MODULE = 3
+SYMBOL_CLASS = 5
+SYMBOL_METHOD = 6
+SYMBOL_ENUM = 10
+SYMBOL_FUNCTION = 12
+SYMBOL_VARIABLE = 13
+SYMBOL_CONSTANT = 14
+SYMBOL_STRUCT = 23
+
+# LSP CompletionItemKind values.
+COMPLETION_FUNCTION = 3
+COMPLETION_CLASS = 7
+COMPLETION_KEYWORD = 14
+
+KEYWORDS = (
+    "let",
+    "const",
+    "true",
+    "false",
+    "if",
+    "else",
+    "elif",
+    "while",
+    "for",
+    "in",
+    "break",
+    "continue",
+    "return",
+    "throw",
+    "try",
+    "catch",
+    "fn",
+    "struct",
+    "enum",
+    "impl",
+    "match",
+    "and",
+    "or",
+    "not",
+)
+
+TYPE_NAMES = ("Int", "Float", "String", "Bool", "Unit", "List", "Map", "Function")
+
+
+def encode_message(payload: dict[str, Any]) -> bytes:
+    """Encode a JSON-RPC payload with the LSP Content-Length header."""
+
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    header = f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
+    return header + body
+
+
+def read_message(stream: BinaryIO) -> dict[str, Any] | None:
+    """Read one framed JSON-RPC message, or return None at end of input."""
+
+    headers: dict[bytes, bytes] = {}
+    while True:
+        line = stream.readline()
+        if not line:
+            return None
+        if line in (b"\r\n", b"\n"):
+            break
+        name, separator, value = line.partition(b":")
+        if not separator:
+            continue
+        headers[name.strip().lower()] = value.strip()
+
+    raw_length = headers.get(b"content-length")
+    if raw_length is None:
+        return None
+    try:
+        length = int(raw_length)
+    except ValueError:
+        return None
+    body = stream.read(length)
+    if len(body) < length:
+        return None
+    try:
+        message = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return message if isinstance(message, dict) else None
+
+
+def write_message(stream: BinaryIO, payload: dict[str, Any]) -> None:
+    stream.write(encode_message(payload))
+    stream.flush()
+
+
+def _utf16_column(line_text: str, column: int) -> int:
+    """Convert a 0-based code-point column to a 0-based UTF-16 column."""
+
+    return len(line_text[:column].encode("utf-16-le")) // 2
+
+
+def _range_for_span(text: str, span: SourceSpan | None) -> dict[str, Any]:
+    lines = text.splitlines() or [""]
+    if span is None:
+        return {
+            "start": {"line": 0, "character": 0},
+            "end": {"line": 0, "character": 0},
+        }
+    line_index = min(max(span.line - 1, 0), len(lines) - 1)
+    line_text = lines[line_index]
+    start = min(max(span.column - 1, 0), len(line_text))
+    end = min(start + max(span.length, 1), len(line_text))
+    if end <= start:
+        end = min(start + 1, len(line_text))
+    return {
+        "start": {"line": line_index, "character": _utf16_column(line_text, start)},
+        "end": {"line": line_index, "character": _utf16_column(line_text, end)},
+    }
+
+def _zero_range() -> dict[str, Any]:
+    return {
+        "start": {"line": 0, "character": 0},
+        "end": {"line": 0, "character": 0},
+    }
+
+
+@dataclass
+class Document:
+    text: str = ""
+    version: int = 0
+
+
+@dataclass
+class LanguageServer:
+    documents: dict[str, Document] = field(default_factory=dict)
+    running: bool = True
+    shutdown_requested: bool = False
+
+    # -- protocol plumbing -------------------------------------------------
+
+    def handle(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        """Process one message and return the messages to send back."""
+
+        method = message.get("method")
+        message_id = message.get("id")
+        params = message.get("params") or {}
+
+        if method is None:
+            # A response from the client; this server sends no requests.
+            return []
+
+        if method == "initialize":
+            return [self._response(message_id, self._initialize_result())]
+        if method == "initialized":
+            return []
+        if method == "shutdown":
+            self.shutdown_requested = True
+            return [self._response(message_id, None)]
+        if method == "exit":
+            self.running = False
+            return []
+
+        if method == "textDocument/didOpen":
+            document = params.get("textDocument") or {}
+            return self._store_and_publish(
+                str(document.get("uri", "")),
+                str(document.get("text", "")),
+                int(document.get("version", 0)),
+            )
+        if method == "textDocument/didChange":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            changes = params.get("contentChanges") or []
+            text = self.documents[uri].text if uri in self.documents else ""
+            if changes:
+                text = str(changes[-1].get("text", ""))
+            return self._store_and_publish(
+                uri, text, int(document.get("version", 0))
+            )
+        if method == "textDocument/didSave":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            if uri in self.documents:
+                return [self._publish(uri, self.documents[uri].text)]
+            return []
+        if method == "textDocument/didClose":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            self.documents.pop(uri, None)
+            return [self._publish(uri, "")]
+
+        if method == "textDocument/completion":
+            return [
+                self._response(
+                    message_id,
+                    {"isIncomplete": False, "items": self._completion_items()},
+                )
+            ]
+        if method == "textDocument/documentSymbol":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            text = self.documents[uri].text if uri in self.documents else ""
+            return [self._response(message_id, self._symbols(text))]
+
+        if method.startswith("$/"):
+            return []
+        if message_id is not None:
+            return [self._error(message_id, METHOD_NOT_FOUND, f"Method not found: {method}")]
+        return []
+
+    def run(self, reader: BinaryIO, writer: BinaryIO) -> int:
+        """Serve until ``exit`` or end of input. Returns the process status."""
+
+        while self.running:
+            message = read_message(reader)
+            if message is None:
+                break
+            for outgoing in self.handle(message):
+                write_message(writer, outgoing)
+        return 0 if self.shutdown_requested else 1
+
+    def serve(self, reader: BinaryIO | None = None, writer: BinaryIO | None = None) -> int:
+        return self.run(reader or sys.stdin.buffer, writer or sys.stdout.buffer)
+
+    # -- helpers -----------------------------------------------------------
+
+    @staticmethod
+    def _response(message_id: Any, result: Any) -> dict[str, Any]:
+        return {"jsonrpc": JSONRPC_VERSION, "id": message_id, "result": result}
+
+    @staticmethod
+    def _error(message_id: Any, code: int, message: str) -> dict[str, Any]:
+        return {
+            "jsonrpc": JSONRPC_VERSION,
+            "id": message_id,
+            "error": {"code": code, "message": message},
+        }
+
+    @staticmethod
+    def _initialize_result() -> dict[str, Any]:
+        return {
+            "capabilities": {
+                "positionEncoding": "utf-16",
+                "textDocumentSync": {
+                    "openClose": True,
+                    "change": 1,
+                    "save": {"includeText": True},
+                },
+                "completionProvider": {"triggerCharacters": ["."]},
+                "documentSymbolProvider": True,
+            },
+            "serverInfo": {"name": "swarna-lsp", "version": __version__},
+        }
+
+    def _store_and_publish(
+        self, uri: str, text: str, version: int
+    ) -> list[dict[str, Any]]:
+        if not uri:
+            return []
+        self.documents[uri] = Document(text=text, version=version)
+        return [self._publish(uri, text)]
+
+    def _publish(self, uri: str, text: str) -> dict[str, Any]:
+        return {
+            "jsonrpc": JSONRPC_VERSION,
+            "method": "textDocument/publishDiagnostics",
+            "params": {"uri": uri, "diagnostics": self._diagnostics(text)},
+        }
+
+    def _diagnostics(self, text: str) -> list[dict[str, Any]]:
+        try:
+            program = Parser(Lexer(text)).parse_program()
+            TypeChecker().check(program)
+        except DiagnosticError as error:
+            return [self._diagnostic(text, error)]
+        except Exception as error:  # keep the server alive on unexpected input
+            return [
+                {
+                    "range": _zero_range(),
+                    "severity": 1,
+                    "source": "swarna",
+                    "message": f"Internal error: {type(error).__name__}: {error}",
+                }
+            ]
+        return []
+
+    @staticmethod
+    def _diagnostic(text: str, error: DiagnosticError) -> dict[str, Any]:
+        code = error.code.value if isinstance(error.code, DiagnosticCode) else None
+        message = error.message
+        if error.hint:
+            message = f"{message}\n\nhint: {error.hint}"
+        diagnostic: dict[str, Any] = {
+            "range": _range_for_span(text, error.span),
+            "severity": 1,
+            "source": "swarna",
+            "message": message,
+        }
+        if code is not None:
+            diagnostic["code"] = code
+        return diagnostic
+
+    @staticmethod
+    def _completion_items() -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        for keyword in KEYWORDS:
+            items.append(
+                {
+                    "label": keyword,
+                    "kind": COMPLETION_KEYWORD,
+                    "detail": "keyword",
+                }
+            )
+        for type_name in TYPE_NAMES:
+            items.append(
+                {
+                    "label": type_name,
+                    "kind": COMPLETION_CLASS,
+                    "detail": "type",
+                }
+            )
+        for name in sorted(BUILTIN_NAMES):
+            items.append(
+                {
+                    "label": name,
+                    "kind": COMPLETION_FUNCTION,
+                    "detail": "built-in function",
+                }
+            )
+        return items
+
+    def _symbols(self, text: str) -> list[dict[str, Any]]:
+        try:
+            program = Parser(Lexer(text)).parse_program()
+        except DiagnosticError:
+            return []
+        return self._symbols_for_statements(text, program)
+
+    def _symbols_for_statements(
+        self, text: str, program: Program
+    ) -> list[dict[str, Any]]:
+        symbols: list[dict[str, Any]] = []
+        for statement in program.statements:
+            if isinstance(statement, FunctionDeclaration):
+                symbols.append(
+                    self._symbol(text, statement.name, SYMBOL_FUNCTION)
+                )
+            elif isinstance(statement, StructDeclaration):
+                symbols.append(self._symbol(text, statement.name, SYMBOL_STRUCT))
+            elif isinstance(statement, EnumDeclaration):
+                symbols.append(self._symbol(text, statement.name, SYMBOL_ENUM))
+            elif isinstance(statement, ImplDeclaration):
+                span = statement.span
+                symbol = self._symbol_with_span(
+                    text, statement.type_name.name, SYMBOL_MODULE, span
+                )
+                symbol["children"] = [
+                    self._symbol(text, method.name, SYMBOL_METHOD)
+                    for method in statement.methods
+                ]
+                symbols.append(symbol)
+            elif isinstance(statement, LetStatement):
+                kind = SYMBOL_CONSTANT if statement.constant else SYMBOL_VARIABLE
+                symbols.append(self._symbol(text, statement.name, kind))
+        return symbols
+
+    @staticmethod
+    def _symbol(text: str, identifier: Any, kind: int) -> dict[str, Any]:
+        return LanguageServer._symbol_with_span(
+            text, identifier.name, kind, identifier.span
+        )
+
+    @staticmethod
+    def _symbol_with_span(
+        text: str, name: str, kind: int, span: SourceSpan | None
+    ) -> dict[str, Any]:
+        span_range = _range_for_span(text, span)
+        return {
+            "name": name,
+            "kind": kind,
+            "range": span_range,
+            "selectionRange": span_range,
+        }
+
+
+def serve(reader: BinaryIO | None = None, writer: BinaryIO | None = None) -> int:
+    """Run a language server on the given streams (stdio by default)."""
+
+    return LanguageServer().serve(reader, writer)

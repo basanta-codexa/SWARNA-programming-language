@@ -84,6 +84,7 @@ _ALIASES = {
     "bytecode": "--emit-bytecode",
     "emit-bytecode": "--emit-bytecode",
     "vm": "--vm",
+    "lsp": "--lsp",
     "version": "--version",
     "help": "--help",
 }
@@ -216,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--run", action="store_true", help="Run the input and print its output")
     mode.add_argument("--vm", action="store_true", help="Run the input on the bytecode VM")
     mode.add_argument("--check", action="store_true", help="Type-check the input without running it")
+    mode.add_argument("--lsp", action="store_true", help="Run the SWARNA language server over stdio")
     parser.add_argument(
         "--explain",
         action="store_true",
@@ -227,6 +229,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Inline source, or a path to a source file (runs by default if the file exists); if omitted, reads stdin or starts REPL",
     )
     args = parser.parse_args(arguments)
+
+    if args.lsp:
+        from swarna_lsp.server import serve
+
+        return serve()
 
     source_name: str | None = None
     mode_explicit = bool(

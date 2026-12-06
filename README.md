@@ -85,6 +85,7 @@ swarna check program.sw      # parse and type-check without running
 swarna repl                  # same as swarna --run
 swarna vm program.sw         # run on the bytecode VM
 swarna bytecode program.sw   # print compiled bytecode
+swarna lsp                   # language server over stdio
 ```
 
 Both the subcommand and flag forms are supported.
@@ -135,7 +136,7 @@ swarna run examples/generics_tour.sw
 - **Generics:** monomorphized generic functions and structs, such as `fn identity[T](x: T) -> T` and `struct Box[T] { value: T }`, with explicit type arguments (`identity[Int](1)`) or inference from the values you pass (`identity(1)`).
 - **Collections and strings:** List and map literals, indexing, map assignment and `get`, `len`, list concatenation with `+`, string/list indexing with `start:end` slices (negative bounds allowed), string iteration, and `range(...)`.
 - **Built-ins and I/O:** `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, and `sum`. `print` accepts one or more comma-separated values and joins them with `, ` on one line: `print("Hello", 12)` prints `Hello, 12`. As an expression, `print(...)` returns `Unit` (`()`).
-- **Tooling:** Interpreter and bytecode VM execution paths, REPL, verb-style subcommands, source diagnostics with hints, `--check` for type-check-only runs, and `--explain` for selected error categories.
+- **Tooling:** Interpreter and bytecode VM execution paths, REPL, verb-style subcommands, source diagnostics with hints, `--check` for type-check-only runs, a language server (`swarna lsp`) with live diagnostics, document symbols, and completion, and `--explain` for selected error categories.
 - **Syntax:** `#` line comments. Identifiers use ASCII letters, digits, and underscores, and cannot start with a digit. String literals cannot span lines; use `\n`.
 
 ## Known limitations

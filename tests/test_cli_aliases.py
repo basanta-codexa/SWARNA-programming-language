@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from swarna.__main__ import main
+from swarna.__main__ import _expand_aliases, main
 
 
 class InteractiveStdin:
@@ -121,6 +121,10 @@ class TestCliAliases(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(stdout, "9\n")
         self.assertEqual(stderr, "")
+
+    def test_lsp_alias_expands_to_the_flag(self):
+        self.assertEqual(_expand_aliases(["lsp"]), ["--lsp"])
+        self.assertEqual(_expand_aliases(["run", "a.sw"]), ["--run", "a.sw"])
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install coverage
-          python -m coverage run --source=compiler,runtime,swarna -m unittest discover -s tests
+          python -m coverage run --source=compiler,runtime,swarna,swarna_lsp -m unittest discover -s tests
           python -m coverage report --fail-under=90
 
       - name: Build distribution

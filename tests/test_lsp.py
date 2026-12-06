@@ -1,0 +1,316 @@
+import io
+import unittest
+
+from compiler.diagnostics import SourceSpan
+from swarna_lsp.server import (
+    LanguageServer,
+    encode_message,
+    read_message,
+    _range_for_span,
+)
+
+
+URI = "file:///program.sw"
+
+
+def initialize(message_id=1):
+    return {
+        "jsonrpc": "2.0",
+        "id": message_id,
+        "method": "initialize",
+        "params": {},
+    }
+
+
+def open_document(text):
+    return {
+        "jsonrpc": "2.0",
+        "method": "textDocument/didOpen",
+        "params": {
+            "textDocument": {
+                "uri": URI,
+                "languageId": "swarna",
+                "version": 1,
+                "text": text,
+            }
+        },
+    }
+
+
+def change_document(text, version=2):
+    return {
+        "jsonrpc": "2.0",
+        "method": "textDocument/didChange",
+        "params": {
+            "textDocument": {"uri": URI, "version": version},
+            "contentChanges": [{"text": text}],
+        },
+    }
+
+
+def shutdown(message_id=99):
+    return {"jsonrpc": "2.0", "id": message_id, "method": "shutdown", "params": None}
+
+
+def exit_notification():
+    return {"jsonrpc": "2.0", "method": "exit", "params": None}
+
+
+def exchange(messages):
+    payload = b"".join(encode_message(message) for message in messages)
+    output = io.BytesIO()
+    status = LanguageServer().run(io.BytesIO(payload), output)
+    output.seek(0)
+    replies = []
+    while True:
+        message = read_message(output)
+        if message is None:
+            break
+        replies.append(message)
+    return status, replies
+
+
+def diagnostics_from(replies):
+    """Return every diagnostics list published, in order."""
+
+    published = [
+        reply["params"]["diagnostics"]
+        for reply in replies
+        if reply.get("method") == "textDocument/publishDiagnostics"
+    ]
+    return published
+
+
+class TestFraming(unittest.TestCase):
+    def test_encode_and_read_round_trip(self):
+        message = {"jsonrpc": "2.0", "id": 7, "result": {"ok": True}}
+        stream = io.BytesIO(encode_message(message))
+        self.assertEqual(read_message(stream), message)
+
+    def test_reads_multiple_messages(self):
+        payload = encode_message({"id": 1}) + encode_message({"id": 2})
+        stream = io.BytesIO(payload)
+        self.assertEqual(read_message(stream), {"id": 1})
+        self.assertEqual(read_message(stream), {"id": 2})
+        self.assertIsNone(read_message(stream))
+
+    def test_end_of_input_returns_none(self):
+        self.assertIsNone(read_message(io.BytesIO(b"")))
+
+    def test_header_uses_utf8_byte_length(self):
+        message = {"jsonrpc": "2.0", "id": 1, "result": "héllo"}
+        encoded = encode_message(message)
+        header, _, body = encoded.partition(b"\r\n\r\n")
+        self.assertEqual(int(header.split(b":")[1]), len(body))
+
+
+class TestLifecycle(unittest.TestCase):
+    def test_initialize_advertises_capabilities(self):
+        status, replies = exchange([initialize(), shutdown(), exit_notification()])
+        self.assertEqual(status, 0)
+        result = replies[0]["result"]
+        self.assertEqual(result["serverInfo"]["name"], "swarna-lsp")
+        capabilities = result["capabilities"]
+        self.assertTrue(capabilities["documentSymbolProvider"])
+        self.assertIn("completionProvider", capabilities)
+        self.assertEqual(capabilities["textDocumentSync"]["change"], 1)
+        self.assertEqual(capabilities["positionEncoding"], "utf-16")
+
+    def test_exit_without_shutdown_is_nonzero(self):
+        status, _ = exchange([initialize(), exit_notification()])
+        self.assertEqual(status, 1)
+
+    def test_unknown_request_returns_method_not_found(self):
+        status, replies = exchange(
+            [
+                initialize(),
+                {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "workspace/somethingElse",
+                    "params": {},
+                },
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(status, 0)
+        errors = [reply for reply in replies if "error" in reply]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["error"]["code"], -32601)
+
+    def test_dollar_notifications_are_ignored(self):
+        status, replies = exchange(
+            [
+                initialize(),
+                {"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {}},
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(len(replies), 2)
+
+
+class TestDiagnostics(unittest.TestCase):
+    def test_valid_source_publishes_no_diagnostics(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("fn id[T](x: T) -> T { x } print(id(1))\n"),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(diagnostics_from(replies), [[]])
+
+    def test_type_mismatch_is_published_with_code_and_range(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document('let n = 1 + "a"\n'),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        published = diagnostics_from(replies)
+        self.assertEqual(len(published), 1)
+        self.assertEqual(len(published[0]), 1)
+        diagnostic = published[0][0]
+        self.assertEqual(diagnostic["severity"], 1)
+        self.assertEqual(diagnostic["source"], "swarna")
+        self.assertEqual(diagnostic["code"], "E0202")
+        self.assertIn("hint:", diagnostic["message"])
+        self.assertEqual(diagnostic["range"]["start"]["line"], 0)
+
+    def test_syntax_error_is_published(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("let x 42\n"),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        diagnostic = diagnostics_from(replies)[0][0]
+        self.assertTrue(diagnostic["code"].startswith("E"))
+
+    def test_change_replaces_diagnostics(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document('let n = 1 + "a"\n'),
+                change_document("let n = 1 + 2\n"),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        published = diagnostics_from(replies)
+        self.assertEqual(len(published), 2)
+        self.assertEqual(len(published[0]), 1)
+        self.assertEqual(published[1], [])
+
+    def test_close_clears_diagnostics(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document('let n = 1 + "a"\n'),
+                {
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didClose",
+                    "params": {"textDocument": {"uri": URI}},
+                },
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(diagnostics_from(replies)[-1], [])
+
+    def test_save_rechecks_the_document(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("print(1)\n"),
+                {
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didSave",
+                    "params": {"textDocument": {"uri": URI}},
+                },
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(len(diagnostics_from(replies)), 2)
+
+
+class TestSymbolsAndCompletion(unittest.TestCase):
+    def _request(self, method, source):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document(source),
+                {"jsonrpc": "2.0", "id": 10, "method": method, "params": {"textDocument": {"uri": URI}}},
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        return next(reply for reply in replies if reply.get("id") == 10)["result"]
+
+    def test_document_symbols(self):
+        source = (
+            'struct Item { name: String }\n'
+            'enum State { On, Off }\n'
+            'impl Item { fn label(self) -> String { self.name } }\n'
+            'fn identity[T](x: T) -> T { x }\n'
+            'const pi = 3\n'
+        )
+        symbols = self._request("textDocument/documentSymbol", source)
+        kinds = {(symbol["name"], symbol["kind"]) for symbol in symbols}
+        self.assertIn(("Item", 23), kinds)
+        self.assertIn(("State", 10), kinds)
+        self.assertIn(("identity", 12), kinds)
+        self.assertIn(("pi", 14), kinds)
+
+    def test_impl_contains_method_children(self):
+        source = 'struct Item { name: String }\nimpl Item { fn label(self) -> String { self.name } }\n'
+        symbols = self._request("textDocument/documentSymbol", source)
+        impl = next(symbol for symbol in symbols if symbol["name"] == "Item" and symbol.get("children"))
+        self.assertEqual([child["name"] for child in impl["children"]], ["label"])
+        self.assertEqual(impl["children"][0]["kind"], 6)
+
+    def test_completion_offers_keywords_types_and_builtins(self):
+        result = self._request("textDocument/completion", "print(1)\n")
+        labels = {item["label"] for item in result["items"]}
+        self.assertIn("let", labels)
+        self.assertIn("Int", labels)
+        self.assertIn("print", labels)
+        self.assertFalse(result["isIncomplete"])
+
+    def test_symbols_are_empty_for_unparsable_source(self):
+        symbols = self._request("textDocument/documentSymbol", "let x 42\n")
+        self.assertEqual(symbols, [])
+
+
+class TestRanges(unittest.TestCase):
+    def test_range_uses_utf16_columns(self):
+        text = 'let x = "😀" + 1'
+        index = text.index("+")
+        result = _range_for_span(text, SourceSpan(1, index + 1, 1))
+        # The emoji is two UTF-16 code units, so the column is one greater
+        # than the Python code-point index.
+        self.assertEqual(result["start"]["character"], index + 1)
+        self.assertEqual(result["start"]["line"], 0)
+        self.assertEqual(result["end"]["character"], index + 2)
+
+    def test_missing_span_is_zero_range(self):
+        result = _range_for_span("", None)
+        self.assertEqual(result["start"], {"line": 0, "character": 0})
+
+    def test_span_past_end_of_text_is_clamped(self):
+        result = _range_for_span("abc", SourceSpan(5, 40, 10))
+        self.assertEqual(result["start"]["line"], 0)
+        self.assertLessEqual(result["start"]["character"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
