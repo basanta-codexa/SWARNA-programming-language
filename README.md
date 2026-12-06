@@ -7,6 +7,7 @@ This project is in an early stage of development. The current implementation sup
 ## Documentation
 
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
+- [Install guide](docs/INSTALL.md)
 - [Tutorial](docs/TUTORIAL.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)

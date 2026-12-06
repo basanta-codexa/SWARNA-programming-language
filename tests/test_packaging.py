@@ -125,6 +125,20 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("sha256sum", release)
         self.assertIn("SHA256SUMS", release)
 
+    def test_install_guide_documents_platforms(self):
+        text = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
+        for asset in (
+            "swarna-linux-x86_64",
+            "swarna-macos-arm64",
+            "swarna-macos-x86_64",
+            "swarna-windows-x86_64.exe",
+        ):
+            with self.subTest(asset=asset):
+                self.assertIn(asset, text)
+        self.assertIn("pipx install swarna", text)
+        self.assertIn("swarna --version", text)
+        self.assertIn("PATH", text)
+
     def test_signing_documentation_exists(self):
         text = (ROOT / "docs" / "SIGNING.md").read_text(encoding="utf-8")
         for secret in (
