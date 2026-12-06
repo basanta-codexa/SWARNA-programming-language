@@ -67,6 +67,36 @@ def emit_bytecode_source(source: str) -> str:
     return "\n".join(lines)
 
 
+def check_source(source: str) -> str:
+    """Parse and type-check the source without executing it."""
+
+    program = Parser(Lexer(source)).parse_program()
+    TypeChecker().check(program)
+    return ""
+
+
+_ALIASES = {
+    "run": "--run",
+    "check": "--check",
+    "repl": "--run",
+    "lex": "--lex",
+    "parse": "--parse",
+    "bytecode": "--emit-bytecode",
+    "emit-bytecode": "--emit-bytecode",
+    "vm": "--vm",
+    "version": "--version",
+    "help": "--help",
+}
+
+
+def _expand_aliases(argv: list[str]) -> list[str]:
+    """Rewrite `swarna run file.sw` style aliases to the canonical flags."""
+
+    if argv and argv[0] in _ALIASES:
+        return [_ALIASES[argv[0]], *argv[1:]]
+    return argv
+
+
 def _bindings_from_env(env: dict, constants) -> dict[str, Binding]:
     def is_constant(name: str) -> bool:
         if isinstance(constants, dict):
@@ -164,7 +194,16 @@ def run_vm_source(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="swarna", description="SWARNA language tools (minimal)")
+    arguments = _expand_aliases(list(sys.argv[1:] if argv is None else argv))
+    parser = argparse.ArgumentParser(
+        prog="swarna",
+        description="SWARNA language toolchain",
+        epilog=(
+            "Subcommand aliases: run, check, repl, lex, parse, bytecode, vm, "
+            "version, help. For example, `swarna run main.sw` is the same as "
+            "`swarna --run main.sw`."
+        ),
+    )
     parser.add_argument(
         "--version",
         action="version",
@@ -176,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--emit-bytecode", action="store_true", help="Print compiled bytecode for the input")
     mode.add_argument("--run", action="store_true", help="Run the input and print its output")
     mode.add_argument("--vm", action="store_true", help="Run the input on the bytecode VM")
+    mode.add_argument("--check", action="store_true", help="Type-check the input without running it")
     parser.add_argument(
         "--explain",
         action="store_true",
@@ -186,10 +226,17 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         help="Inline source, or a path to a source file (runs by default if the file exists); if omitted, reads stdin or starts REPL",
     )
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
 
     source_name: str | None = None
-    mode_explicit = bool(args.run or args.vm or args.parse or args.emit_bytecode or args.lex)
+    mode_explicit = bool(
+        args.run
+        or args.vm
+        or args.parse
+        or args.emit_bytecode
+        or args.lex
+        or args.check
+    )
 
     def stream(value) -> None:
         print(format_value(value), flush=True)
@@ -204,6 +251,9 @@ def main(argv: list[str] | None = None) -> int:
         return ""
 
     def render(source: str, interpreter: Interpreter | None = None) -> str:
+        if args.check:
+            check_source(source)
+            return ""
         if args.vm:
             run_vm_source(source, stream)
             return ""
@@ -283,6 +333,13 @@ def main(argv: list[str] | None = None) -> int:
         if output:
             print(output)
         return 0
+
+    if args.check:
+        print(
+            "error: check requires a source file or inline source",
+            file=sys.stderr,
+        )
+        return 2
 
     interpreter = cli_interpreter()
     function_signatures: dict[str, FunctionSignature] = {}

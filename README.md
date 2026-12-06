@@ -9,6 +9,7 @@ This project is in an early stage of development. The current implementation sup
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
+- [Release process](docs/RELEASE_PROCESS.md)
 
 ## Installation
 
@@ -73,6 +74,20 @@ swarna --parse "let x = 1 + 2 * 3"
 swarna --emit-bytecode "let x = 1 + 2"
 swarna --vm "let x = 1 + 2 print(x)"
 ```
+
+### Subcommands
+
+Verb-style aliases are available for the common operations:
+
+```bash
+swarna run program.sw        # same as swarna --run program.sw
+swarna check program.sw      # parse and type-check without running
+swarna repl                  # same as swarna --run
+swarna vm program.sw         # run on the bytecode VM
+swarna bytecode program.sw   # print compiled bytecode
+```
+
+Both the subcommand and flag forms are supported.
 
 ### Multi-line programs via stdin
 
