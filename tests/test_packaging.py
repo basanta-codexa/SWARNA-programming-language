@@ -27,6 +27,7 @@ class TestPackaging(unittest.TestCase):
         for platform in ("ubuntu-latest", "windows-latest", "macos-latest"):
             with self.subTest(platform=platform):
                 self.assertIn(platform, text)
+        self.assertIn("macos-15-intel", text)
         for version in ("3.10", "3.11", "3.12", "3.13", "3.14"):
             with self.subTest(version=version):
                 self.assertIn(f'"{version}"', text)
