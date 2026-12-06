@@ -7,6 +7,25 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+### Added
+- A Language Server Protocol server (`swarna lsp`, `swarna-lsp`, `python -m swarna_lsp`) with live diagnostics from the real parser and type checker, document symbols, completion for keywords/types/built-ins, full-document sync, and UTF-16 positions.
+- A VS Code extension in `editors/vscode` with the `swarna` language for `.sw` files, a TextMate grammar, snippets, settings, and a language client that finds `swarna` on `PATH` or falls back to `python -m swarna lsp`.
+- The VS Code extension is packaged in CI and attached to every release as `swarna-vscode.vsix`.
+- An Intel macOS standalone binary (`swarna-macos-x86_64`) built on GitHub's `macos-15-intel` runner; `install.sh` now handles Intel and Apple Silicon macOS.
+- `docs/EDITOR_SUPPORT.md`, `docs/SIGNING.md`, and editor packaging tests.
+- A `swarna-lsp` console script and `swarna_lsp` package entry in `pyproject.toml`.
+
+### Changed
+- Coverage now includes `swarna_lsp`.
+- `docs/RELEASE_PROCESS.md` documents four release assets and the signing path.
+
+### Notes
+- Release binaries remain unsigned. `docs/SIGNING.md` lists the Windows Authenticode and macOS Developer ID/notarization secrets and commands to add later.
+- The VS Code extension is distributed as a `.vsix` from GitHub Releases, not the VS Code Marketplace yet.
+- The language server reports one diagnostic at a time because the checker stops at the first error.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
