@@ -8,6 +8,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Added
+- ADR 0012 defines source modules, `pub` visibility, flat `from ... import`
+  syntax, dependency-first initialization, and cycle detection.
 - `SHA256SUMS` is generated for every release asset.
 
 ## [0.5.0] - 2026-12-06
