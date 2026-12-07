@@ -4,6 +4,7 @@ from pathlib import Path
 
 from compiler.codegen.compiler import Compiler
 from compiler.lexer.lexer import Lexer
+from compiler.modules.resolver import resolve_source
 from compiler.parser.parser import Parser
 from compiler.semantic.checker import TypeChecker
 from runtime.interpreter import Interpreter
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "examples" / "team_averages.sw"
 TOUR = ROOT / "examples" / "language_tour.sw"
 GENERICS = ROOT / "examples" / "generics_tour.sw"
+MODULES = ROOT / "examples" / "modules" / "main.sw"
 
 
 class TestExamples(unittest.TestCase):
@@ -115,5 +117,43 @@ class TestExamples(unittest.TestCase):
 
         interpreter_output, vm_output = self._in_repo(run_both)
         expected = ["42", "SWARNA", "3.5", "inferred"]
+        self.assertEqual(interpreter_output, expected)
+        self.assertEqual(vm_output, expected)
+
+    def test_modules_example_runs_in_both_engines(self):
+        def run_both():
+            resolved = resolve_source(
+                MODULES.read_text(encoding="utf-8"),
+                source_name=str(MODULES),
+                base_dir=MODULES.parent,
+                entry_name=MODULES.stem,
+            )
+            checker = TypeChecker()
+            checker.check(resolved.program)
+            interpreter = Interpreter()
+            interpreter.eval(
+                resolved.program,
+                checker.expression_types,
+                checker.generic_instantiations,
+            )
+            vm = VM()
+            vm.run(
+                Compiler(
+                    checker.expression_types,
+                    checker.generic_instantiations,
+                    checker.generic_call_targets,
+                ).compile(resolved.program)
+            )
+            return (
+                [format_value(value) for value in interpreter.output],
+                [format_value(value) for value in vm.output],
+            )
+
+        interpreter_output, vm_output = self._in_repo(run_both)
+        expected = [
+            "distance squared:, 25",
+            "average:, 82.33333333333333",
+            "square:, 25",
+        ]
         self.assertEqual(interpreter_output, expected)
         self.assertEqual(vm_output, expected)
