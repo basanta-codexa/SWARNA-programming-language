@@ -1,24 +1,80 @@
 # SWARNA
 
-SWARNA is a programming language implemented in Python. The project includes a lexer, parser, abstract syntax tree (AST), type checker, tree-walking interpreter, bytecode compiler, and stack-based virtual machine.
+SWARNA is a small, statically typed programming language for data-oriented
+scripts and command-line tools. Programs run directly from source: there is no
+build step, and the language has no third-party runtime dependencies.
 
-This project is in an early stage of development. The current implementation supports a limited subset of the language suitable for small scripts and experimentation.
+The implementation is written in Python and provides two execution backends, a
+tree-walking interpreter and a bytecode virtual machine. Both use the same
+lexer, parser, type checker, runtime values, and diagnostics.
+
+> **Status:** 0.6.0. SWARNA is under active development and is intended for
+> small programs, experiments, and learning. See
+> [Known limitations](#known-limitations) before relying on it for important
+> work.
+
+## Quick start
+
+Install SWARNA using the [install instructions](#installation), then save this
+program as `hello.sw`:
+
+```swarna
+print("Hello, SWARNA")
+```
+
+```bash
+swarna run hello.sw
+```
+
+## A short example
+
+SWARNA combines inferred static types with familiar syntax. Structs, loops,
+functions, and collection types work without annotations where the types are
+clear:
+
+```swarna
+struct Reading {
+    label: String,
+    value: Float
+}
+
+fn average(readings: List[Reading]) -> Float {
+    if len(readings) == 0 {
+        return 0.0
+    }
+    let total = 0.0
+    for reading in readings {
+        total = total + reading.value
+    }
+    return total / float(len(readings))
+}
+
+let readings = [
+    Reading { label: "a", value: 12.0 },
+    Reading { label: "b", value: 18.0 }
+]
+print(average(readings))
+```
+
+```text
+15.0
+```
 
 ## Documentation
 
-- [Design principles](docs/DESIGN_PRINCIPLES.md)
-- [Install guide](docs/INSTALL.md)
 - [Tutorial](docs/TUTORIAL.md)
+- [Language design principles](docs/DESIGN_PRINCIPLES.md)
 - [Source modules](docs/MODULES.md)
+- [Install guide](docs/INSTALL.md)
+- [Editor support](docs/EDITOR_SUPPORT.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
-- [Editor support](docs/EDITOR_SUPPORT.md)
-- [Code signing](docs/SIGNING.md)
 - [Release process](docs/RELEASE_PROCESS.md)
+- [Code signing](docs/SIGNING.md)
 
 ## Installation
 
-### Standalone binary (no Python required)
+### Standalone binary
 
 Linux and macOS (Intel and Apple Silicon):
 
@@ -34,131 +90,104 @@ irm https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language
 
 The installers download the latest binary from the
 [releases page](https://github.com/basanta-codexa/SWARNA-programming-language/releases)
-into `~/.local/bin` on Linux/macOS or `%LOCALAPPDATA%\Programs\swarna` on
-Windows. Review the scripts before running them if you prefer.
+to `~/.local/bin` on Linux and macOS, or
+`%LOCALAPPDATA%\Programs\swarna` on Windows. The install scripts can be
+reviewed before use.
 
 ### From source
 
-Requires Python 3.10 or later and has no third-party runtime dependencies.
+Requires Python 3.10 or later.
 
 ```bash
+git clone https://github.com/basanta-codexa/SWARNA-programming-language.git
+cd SWARNA-programming-language
 python -m pip install -e .
 ```
 
-After installation, the `swarna` command is available. You can also run the
-tool without installing it using `python -m swarna`.
+This installs the `swarna` and `swarna-lsp` commands. You can also run the CLI
+without installing it with `python -m swarna`.
 
 ## Usage
 
-Run a program from the command line:
+| Command | Purpose |
+| --- | --- |
+| `swarna run file.sw` | Run a program on the interpreter |
+| `swarna vm file.sw` | Run a program on the bytecode VM |
+| `swarna check file.sw` | Parse and type-check without running |
+| `swarna repl` | Start an interactive session |
+| `swarna lex file.sw` | Print tokens |
+| `swarna parse file.sw` | Print the syntax tree |
+| `swarna bytecode file.sw` | Print compiled bytecode |
+| `swarna lsp` | Run the language server over stdio |
+
+Each subcommand maps to the corresponding flag, so `swarna --run file.sw` is
+equivalent to `swarna run file.sw`. Source can also be read from stdin, which is
+useful for multi-line programs:
 
 ```bash
-swarna --run "let total = 1 + 2 * 3 print(total)"
+printf 'let score = 42\nprint(if score >= 50 { "pass" } else { "fail" })\n' | swarna --run
 ```
 
-Run a `.sw` source file:
-
-```bash
-swarna program.sw
-# or
-swarna --run program.sw
-```
-
-Start the REPL (bindings and function declarations persist between lines):
-
-```bash
-swarna --run
-```
-
-Inspect compiler and runtime stages:
-
-```bash
-swarna --version
-swarna --lex "let x = 42"
-swarna --parse "let x = 1 + 2 * 3"
-swarna --emit-bytecode "let x = 1 + 2"
-swarna --vm "let x = 1 + 2 print(x)"
-```
-
-### Subcommands
-
-Verb-style aliases are available for the common operations:
-
-```bash
-swarna run program.sw        # same as swarna --run program.sw
-swarna check program.sw      # parse and type-check without running
-swarna repl                  # same as swarna --run
-swarna vm program.sw         # run on the bytecode VM
-swarna bytecode program.sw   # print compiled bytecode
-swarna lsp                   # language server over stdio
-```
-
-Both the subcommand and flag forms are supported.
-
-### Multi-line programs via stdin
-
-Source can be piped to stdin for multi-line programs.
-
-**PowerShell**
-
-```powershell
-@'
-let score = 42
-let label = if score >= 50 { "pass" } else { "fail" }
-print(label)
-'@ | swarna --run
-```
-
-**bash/zsh**
-
-```bash
-printf 'let score = 42\nlet label = if score >= 50 { "pass" } else { "fail" }\nprint(label)\n' | swarna --run
-```
+Bindings, function declarations, and other definitions persist between lines in
+the REPL.
 
 ## Examples
 
-```bash
-swarna --run "let total = 0 let i = 1 while i <= 5 { total = total + i i = i + 1 } print(total)"
-swarna --run "let scores = [72, 85, 90] let total = 0 for score in scores { total = total + score } print(total)"
-swarna --run "fn add(a: Int, b: Int) -> Int { a + b } print(add(2, 3))"
-```
-
-The repository includes a CSV example and a generics tour:
+The repository includes several complete programs:
 
 ```bash
-swarna run examples/team_averages.sw
-swarna run examples/generics_tour.sw
-```
-
-The repository also includes a two-file module example:
-
-```bash
-swarna run examples/modules/main.sw
+swarna run examples/language_tour.sw   # control flow, collections, errors
+swarna run examples/generics_tour.sw   # generic functions and structs
+swarna run examples/team_averages.sw   # reading CSV data
+swarna run examples/modules/main.sw    # importing from another file
 ```
 
 ## Language features
 
-- **Types and bindings:** `Int`, `Float`, `String`, `Bool`, `List[T]`, `Map[K, V]`, and `Unit` (`()`); `let` and `const` bindings.
-- **Operators:** Arithmetic (`+`, `-`, `*`, `/`, `//`, `%`), comparisons, and boolean logic (`and`, `or`, `not`, `&&`, `||`, `!`).
-- **Control flow:** `if` / `else if` / `elif` / `else` (statements and expressions), `while`, `for` (lists, maps, strings), `break`, and `continue`.
-- **Error handling (v1):** `throw "message"` and `try { ... } catch e { ... }`. Caught runtime/user errors bind the error message to `e` as a `String`.
-- **Functions:** `fn` declarations, optional parameter and return annotations, `return`, recursion/mutual recursion, local scope, first-class function values, and closures.
-- **User-defined types:** `struct` declarations with fields, `enum` variants, `match` expressions, and `impl` methods with `self`.
-- **Generics:** monomorphized generic functions and structs, such as `fn identity[T](x: T) -> T` and `struct Box[T] { value: T }`, with explicit type arguments (`identity[Int](1)`) or inference from the values you pass (`identity(1)`).
-- **Modules:** split a program across sibling `.sw` files, export names with `pub`, and import them with `from math import square`, `from math import square, Point`, or `from math import *`. Modules initialize dependency-first and run once. See [Source modules](docs/MODULES.md).
-- **Collections and strings:** List and map literals, indexing, map assignment and `get`, `len`, list concatenation with `+`, string/list indexing with `start:end` slices (negative bounds allowed), string iteration, and `range(...)`.
-- **Built-ins and I/O:** `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, and `sum`. `print` accepts one or more comma-separated values and joins them with `, ` on one line: `print("Hello", 12)` prints `Hello, 12`. As an expression, `print(...)` returns `Unit` (`()`).
-- **Tooling:** Interpreter and bytecode VM execution paths, REPL, verb-style subcommands, source diagnostics with hints, `--check` for type-check-only runs, a language server (`swarna lsp`) with live diagnostics, document symbols, and completion, and `--explain` for selected error categories.
-- **Syntax:** `#` line comments. Identifiers use ASCII letters, digits, and underscores, and cannot start with a digit. String literals cannot span lines; use `\n`.
+- **Static types with inference:** `Int`, `Float`, `Bool`, `String`, `Unit`,
+  `List[T]`, `Map[K, V]`, and user-defined structs and enums. Annotations are
+  optional, and type errors are reported before execution.
+- **Bindings and control flow:** `let`, `const`, `if`/`else` expressions,
+  `while`, `for`, `break`, `continue`, and `return`.
+- **Functions:** parameters and return types, recursion, first-class function
+  values, closures, and monomorphized generics such as
+  `fn identity[T](value: T) -> T`.
+- **Data modeling:** structs with fields, enums with payload variants,
+  exhaustive `match` expressions, and `impl` methods.
+- **Modules:** sibling `.sw` files with `pub` exports and flat
+  `from math import square` imports. Modules initialize dependency-first and
+  execute once.
+- **Errors:** `throw "message"` and `try { ... } catch e { ... }`, plus
+  compile-time diagnostics with source spans, hints, and stable codes.
+- **Collections and data:** list and map literals, indexing, slicing, string
+  operations, `read_file`, and typed CSV input through `read_csv`.
+- **Tooling:** interpreter and VM execution, REPL, type-check-only runs, a
+  language server, and a VS Code extension.
+
+The [tutorial](docs/TUTORIAL.md) covers the language in more depth, and
+[design principles](docs/DESIGN_PRINCIPLES.md) records the accepted rules and
+tradeoffs.
 
 ## Known limitations
 
-- No type aliases, string interpolation, or concurrency. Modules are flat sibling files with no subdirectories, aliases, selective re-exports, or qualified access. The REPL and language server do not support imports yet.
-- Generics are monomorphized and inferred from argument types only; traits, generic constraints (`T: Trait`), generic methods, and generic function values are not implemented yet.
-- Strings do not support element assignment; `let` lists support index assignment and both lists and strings support slicing. Maps support assignment and `get`, but not deletion or entry iteration helpers.
-- Collections are homogeneous. Map keys must be `Int`, `Float`, `String`, or `Bool`.
-- Closures capture the bindings they reference, but functions cannot mutate global bindings. Unannotated parameter or return types may be treated as `Unknown` at some call sites; annotate return types where call-site precision is required.
-- File I/O is limited to `read_file` and `read_csv`. There is no standard library beyond the built-ins listed above, and no formatter, debugger, or package manager.
+- No type aliases, string interpolation, or concurrency.
+- Modules are flat sibling files. Subdirectories, packages, aliases,
+  re-exports, and qualified access such as `math.square(3)` are not supported.
+  The REPL and language server do not resolve imports yet.
+- Generics are monomorphized and inferred from argument types. Traits, generic
+  constraints, generic methods, and generic function values are not
+  implemented.
+- Collections are homogeneous. Map keys must be `Int`, `Float`, `String`, or
+  `Bool`, and maps support assignment and `get` but not deletion.
+- Strings do not support element assignment. Lists declared with `let` support
+  index assignment, and lists and strings support slicing.
+- Closures capture the bindings they reference, but functions cannot mutate
+  global bindings. Unannotated parameter or return types may be treated as
+  `Unknown` at some call sites; add annotations where call-site precision is
+  required.
+- File I/O is limited to `read_file` and `read_csv`. There is no formatter,
+  debugger, package manager, or standard library beyond the documented
+  built-ins.
 
 ## Development
 
@@ -168,17 +197,31 @@ Run the test suite:
 python -m unittest discover -s tests -v
 ```
 
+Check coverage:
+
+```bash
+python -m pip install coverage
+python -m coverage run --source=compiler,runtime,swarna,swarna_lsp -m unittest discover -s tests
+python -m coverage report --fail-under=90
+```
+
+CI runs the suite on Python 3.10 through 3.14 across Linux, macOS, and Windows.
+
 ## Project structure
 
-- `compiler/` — lexer, parser, AST, semantic checker, bytecode, and code generation
-- `runtime/` — interpreter and virtual machine
-- `swarna/` — command-line interface and REPL
-- `tests/` — test suite
-- `docs/` — design and project documentation
-- `examples/` — sample programs
+- `compiler/` - lexer, parser, AST, semantic checker, bytecode, and code
+  generation
+- `runtime/` - tree-walking interpreter and bytecode VM
+- `swarna/` - command-line interface and REPL
+- `swarna_lsp/` - language server
+- `editors/` - editor integrations
+- `tests/` - test suite
+- `docs/` - language and project documentation
+- `examples/` - sample programs
 
-## Additional information
+## Contributing
 
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
-- [License](LICENSE)
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and guidelines.
+Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
+
+SWARNA is available under the [MIT License](LICENSE).
