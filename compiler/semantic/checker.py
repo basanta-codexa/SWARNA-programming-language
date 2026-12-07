@@ -49,6 +49,7 @@ from compiler.ast.nodes import (
     WhileStatement,
     WildcardPattern,
 )
+from compiler.builtins import BUILTIN_NAMES, SHARED_BUILTINS
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError, display_name
 from runtime.values import UNIT, FunctionValue, format_literal
@@ -122,9 +123,6 @@ Type.STRING = Type("String")
 Type.BOOL = Type("Bool")
 Type.UNIT = Type("Unit")
 Type.UNKNOWN = Type("Unknown")
-
-
-BUILTIN_NAMES = frozenset({"print", "len", "get", "input", "int", "float", "str", "range", "read_file", "read_csv", "upper", "lower", "contains", "split", "append", "first", "last", "sum"})
 
 
 @dataclass(frozen=True)
@@ -1190,6 +1188,99 @@ class TypeChecker:
         finally:
             self.block_depth -= 1
 
+    def _require_builtin_string(
+        self,
+        name: str,
+        expr: CallExpression,
+        types: list[Type],
+        index: int,
+    ) -> None:
+        argument_type = types[index]
+        if argument_type is Type.UNKNOWN or argument_type is Type.STRING:
+            return
+        self._error(
+            f"Function '{name}' expects a String for argument {index + 1}, "
+            f"got {argument_type.label}",
+            expr.arguments[index].span,
+            SHARED_BUILTINS[name].hint,
+            category="type-mismatch",
+        )
+
+    def _check_shared_builtin(self, expr: CallExpression) -> Type:
+        """Type-check a built-in implemented through ``Op.BUILTIN``."""
+
+        name = expr.callee.name
+        signature = SHARED_BUILTINS[name]
+        if not signature.accepts(len(expr.arguments)):
+            self._error(
+                f"Function '{name}' expects {signature.arity_label}, "
+                f"got {len(expr.arguments)}",
+                expr.span,
+                signature.hint,
+            )
+        types = [self.check_expression(argument) for argument in expr.arguments]
+
+        if name in ("write_file", "append_file"):
+            self._require_builtin_string(name, expr, types, 0)
+            self._require_builtin_string(name, expr, types, 1)
+            return Type.UNIT
+        if name == "exists":
+            self._require_builtin_string(name, expr, types, 0)
+            return Type.BOOL
+        if name == "trim":
+            self._require_builtin_string(name, expr, types, 0)
+            return Type.STRING
+        if name == "replace":
+            for index in range(3):
+                self._require_builtin_string(name, expr, types, index)
+            return Type.STRING
+        if name in ("starts_with", "ends_with"):
+            self._require_builtin_string(name, expr, types, 0)
+            self._require_builtin_string(name, expr, types, 1)
+            return Type.BOOL
+        if name == "find":
+            self._require_builtin_string(name, expr, types, 0)
+            self._require_builtin_string(name, expr, types, 1)
+            return Type.INT
+        if name == "join":
+            list_type = types[0]
+            if list_type is not Type.UNKNOWN and not list_type.is_list:
+                self._error(
+                    f"Function 'join' expects a List[String], got {list_type.label}",
+                    expr.arguments[0].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            if (
+                list_type.is_list
+                and list_type.element_type not in (Type.STRING, Type.UNKNOWN)
+            ):
+                self._error(
+                    f"Function 'join' expects a List[String], got {list_type.label}",
+                    expr.arguments[0].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            self._require_builtin_string(name, expr, types, 1)
+            return Type.STRING
+        if name in ("sqrt", "floor", "ceil", "round"):
+            argument_type = types[0]
+            if argument_type not in (Type.UNKNOWN, Type.INT, Type.FLOAT):
+                self._error(
+                    f"Function '{name}' expects an Int or Float, "
+                    f"got {argument_type.label}",
+                    expr.arguments[0].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            return Type.FLOAT if name == "sqrt" else Type.INT
+
+        self._error(
+            f"Unsupported built-in '{name}'",
+            expr.span,
+            "This built-in has no type rules yet.",
+        )
+
     def check_expression(self, expr: Expression) -> Type:
         result = self._check_expression_impl(expr)
         self.expression_types[id(expr)] = annotation_for_type(result)
@@ -1458,6 +1549,8 @@ class TypeChecker:
                         category="not-callable",
                     )
                 return self._check_function_value_call(expr, callee_type)
+            if expr.callee.name in SHARED_BUILTINS:
+                return self._check_shared_builtin(expr)
             if expr.callee.name == "print":
                 if not expr.arguments:
                     self._error(

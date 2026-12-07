@@ -10,6 +10,7 @@ from typing import Any, Callable
 from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.diagnostics import SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
+from runtime.builtins import call_builtin
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
@@ -682,6 +683,11 @@ class VM:
                             ins.span,
                             hint="Pass a list, map, or string to `len`.",
                         )
+                elif ins.op == Op.BUILTIN:
+                    name, argc = ins.arg
+                    arguments = [self._pop(ins) for _ in range(argc)]
+                    arguments.reverse()
+                    self.stack.append(call_builtin(name, arguments, ins.span))
                 elif ins.op == Op.READ_FILE:
                     path = self._pop(ins)
                     if type(path) is not str:

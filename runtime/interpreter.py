@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from typing import Callable
 
 from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from compiler.builtins import SHARED_BUILTINS
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
 from compiler.semantic.checker import BUILTIN_NAMES, annotation_for_type
+from runtime.builtins import call_builtin
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
@@ -626,6 +628,9 @@ class Interpreter:
                 "Only function values can be called.",
                 category="not-callable",
             )
+        if expr.callee.name in SHARED_BUILTINS:
+            arguments = [self.eval_expression(argument) for argument in expr.arguments]
+            return call_builtin(expr.callee.name, arguments, expr.span)
         if expr.callee.name == "print":
             if not expr.arguments:
                 raise SwarnaRuntimeError(

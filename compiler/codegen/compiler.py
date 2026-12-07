@@ -49,6 +49,7 @@ from compiler.ast.nodes import (
     WhileStatement,
     WildcardPattern,
 )
+from compiler.builtins import SHARED_BUILTINS
 from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
@@ -668,6 +669,15 @@ class Compiler:
                 if len(expr.arguments) > 1:
                     self.emit(Op.JOIN_PRINT, len(expr.arguments), expr.span)
                 self.emit(Op.PRINT_EXPR, span=expr.span)
+                return
+            if expr.callee.name in SHARED_BUILTINS:
+                for argument in expr.arguments:
+                    self.compile_expression(argument)
+                self.emit(
+                    Op.BUILTIN,
+                    (expr.callee.name, len(expr.arguments)),
+                    expr.span,
+                )
                 return
             if expr.callee.name == "len":
                 if len(expr.arguments) != 1:

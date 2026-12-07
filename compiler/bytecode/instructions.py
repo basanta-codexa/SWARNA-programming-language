@@ -67,6 +67,7 @@ class Op(Enum):
     SUM = auto()
     READ_FILE = auto()
     READ_CSV = auto()
+    BUILTIN = auto()
     THROW = auto()
     SETUP_TRY = auto()
     POP_TRY = auto()
