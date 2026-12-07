@@ -119,6 +119,7 @@ class StructDeclaration:
     name: Identifier
     fields: list[Parameter]
     type_parameters: tuple[str, ...] = ()
+    public: bool = False
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
@@ -162,6 +163,7 @@ class Variant:
 class EnumDeclaration:
     name: Identifier
     variants: list[Variant]
+    public: bool = False
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
@@ -211,6 +213,14 @@ class LetStatement:
     value: Expression
     constant: bool = False
     type_name: TypeAnnotation | None = None
+    public: bool = False
+    span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class ImportStatement:
+    module: Identifier
+    names: list[Identifier] | None
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
@@ -317,10 +327,11 @@ class FunctionDeclaration:
     return_type: TypeAnnotation | None
     body: Expression
     type_parameters: tuple[str, ...] = ()
+    public: bool = False
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
 
 
-Statement = LetStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration | EnumDeclaration | ImplDeclaration
+Statement = LetStatement | ImportStatement | AssignmentStatement | IndexAssignmentStatement | FieldAssignment | PrintStatement | ExpressionStatement | BreakStatement | ContinueStatement | ReturnStatement | ThrowStatement | TryCatchStatement | IfStatement | WhileStatement | ForStatement | BlockStatement | FunctionDeclaration | StructDeclaration | EnumDeclaration | ImplDeclaration
 
 
 @dataclass(frozen=True)

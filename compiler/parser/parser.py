@@ -1,4 +1,6 @@
-from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from dataclasses import replace
+
+from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, ImportStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
@@ -17,11 +19,16 @@ COMPARISON_TOKENS = frozenset(
 
 
 class Parser:
-    def __init__(self, lexer: Lexer):
+    def __init__(
+        self,
+        lexer: Lexer,
+        struct_names: set[str] | None = None,
+        enum_names: set[str] | None = None,
+    ):
         self.lexer = lexer
         self.current = self.lexer.next_token()
-        self.struct_names: set[str] = set()
-        self.enum_names: set[str] = set()
+        self.struct_names: set[str] = set(struct_names or ())
+        self.enum_names: set[str] = set(enum_names or ())
 
     def _save(self):
         return (
@@ -64,6 +71,10 @@ class Parser:
         return Program(statements=statements, span=program_span)
 
     def parse_statement(self) -> Statement:
+        if self.current.type == TokenType.KEYWORD_FROM:
+            return self.parse_import_statement()
+        if self.current.type == TokenType.KEYWORD_PUB:
+            return self.parse_public_declaration()
         if self.current.type == TokenType.KEYWORD_LET:
             return self.parse_binding_statement(constant=False)
         if self.current.type == TokenType.KEYWORD_CONST:
@@ -115,7 +126,67 @@ class Parser:
         raise SwarnaSyntaxError(
             "Expected statement",
             self.current.span,
-            hint="Expected `let`, `const`, `fn`, `struct`, `enum`, `impl`, `if`, `while`, `for`, `break`, `continue`, `return`, `throw`, `try`, `print`, an assignment, or a function call.",
+            hint="Expected `let`, `const`, `fn`, `struct`, `enum`, `impl`, `from`, `pub`, `if`, `while`, `for`, `break`, `continue`, `return`, `throw`, `try`, `print`, an assignment, or a function call.",
+        )
+
+    def parse_import_statement(self) -> ImportStatement:
+        from_token = self.current
+        self._expect(
+            TokenType.KEYWORD_FROM,
+            "Expected 'from'",
+            hint="Import with `from math import square` or `from math import *`.",
+        )
+        module_token = self.current
+        module_name = self._expect_identifier(
+            "a module name",
+            "Expected a module name after 'from'",
+            "Module names are identifiers such as `math`; they name a sibling `.sw` file.",
+        )
+        self._expect(
+            TokenType.KEYWORD_IMPORT,
+            "Expected 'import' after the module name",
+            hint="Write `from math import square` or `from math import *`.",
+        )
+        names: list[Identifier] | None = None
+        if self.current.type == TokenType.STAR:
+            self._advance()
+        else:
+            names = []
+            while True:
+                name_token = self.current
+                name = self._expect_identifier(
+                    "an imported name",
+                    "Expected an imported name",
+                    "List public names separated by commas, or use `*`.",
+                )
+                names.append(Identifier(name, span=name_token.span))
+                if self.current.type == TokenType.COMMA:
+                    self._advance()
+                    continue
+                break
+        return ImportStatement(
+            module=Identifier(module_name, span=module_token.span),
+            names=names,
+            span=from_token.span,
+        )
+
+    def parse_public_declaration(self) -> Statement:
+        pub_token = self.current
+        self._advance()
+        if self.current.type == TokenType.KEYWORD_LET:
+            return replace(self.parse_binding_statement(constant=False), public=True)
+        if self.current.type == TokenType.KEYWORD_CONST:
+            return replace(self.parse_binding_statement(constant=True), public=True)
+        if self.current.type == TokenType.KEYWORD_FN:
+            return replace(self.parse_function_declaration(), public=True)
+        if self.current.type == TokenType.KEYWORD_STRUCT:
+            return replace(self.parse_struct_declaration(), public=True)
+        if self.current.type == TokenType.KEYWORD_ENUM:
+            return replace(self.parse_enum_declaration(), public=True)
+        raise SwarnaSyntaxError(
+            "'pub' must precede a declaration",
+            pub_token.span,
+            hint="Use `pub` before a top-level `fn`, `struct`, `enum`, `let`, or `const`.",
         )
 
     def parse_assignment_or_expression_statement(

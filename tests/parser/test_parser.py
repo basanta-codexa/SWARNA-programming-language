@@ -838,6 +838,88 @@ class TestParser(unittest.TestCase):
         self.assertIsInstance(stmt, TryCatchStatement)
         self.assertEqual(stmt.catch_name.name, "e")
 
+    def test_parse_selective_import(self):
+        from compiler.ast.nodes import ImportStatement
+        program = Parser(Lexer("from math import square, Point")).parse_program()
+        self.assertEqual(
+            program,
+            Program(
+                statements=[
+                    ImportStatement(
+                        module=Identifier("math"),
+                        names=[Identifier("square"), Identifier("Point")],
+                    )
+                ]
+            ),
+        )
+
+    def test_parse_wildcard_import(self):
+        from compiler.ast.nodes import ImportStatement
+        program = Parser(Lexer("from math import *")).parse_program()
+        self.assertEqual(
+            program,
+            Program(
+                statements=[
+                    ImportStatement(module=Identifier("math"), names=None)
+                ]
+            ),
+        )
+
+    def test_parse_import_before_other_statements(self):
+        from compiler.ast.nodes import ImportStatement
+        program = Parser(Lexer("from math import square\nlet x = square(2)")).parse_program()
+        self.assertIsInstance(program.statements[0], ImportStatement)
+        self.assertIsInstance(program.statements[1], LetStatement)
+
+    def test_parse_import_rejects_keyword_module_name(self):
+        parser = Parser(Lexer("from from import square"))
+        with self.assertRaisesRegex(SyntaxError, "reserved keyword"):
+            parser.parse_program()
+
+    def test_parse_public_declarations(self):
+        source = (
+            "pub let answer = 42\n"
+            "pub const name = \"swarna\"\n"
+            "pub fn square(x: Int) -> Int { x * x }\n"
+            "pub struct Point { x: Int }\n"
+            "pub enum Status { Ready, Waiting }\n"
+        )
+        program = Parser(Lexer(source)).parse_program()
+        binding, constant, function, struct, enum = program.statements
+        self.assertTrue(binding.public)
+        self.assertTrue(constant.public)
+        self.assertTrue(function.public)
+        self.assertTrue(struct.public)
+        self.assertTrue(enum.public)
+        self.assertEqual(function.name.name, "square")
+        self.assertEqual(struct.name.name, "Point")
+        self.assertEqual(enum.name.name, "Status")
+
+    def test_parse_public_rejects_impl(self):
+        parser = Parser(Lexer("pub impl Point { fn x(self) -> Int { 1 } }"))
+        with self.assertRaisesRegex(SyntaxError, "pub.*declaration"):
+            parser.parse_program()
+
+    def test_parser_seeds_struct_names(self):
+        from compiler.ast.nodes import StructConstruction
+        program = Parser(
+            Lexer("let p = Point { x: 1 }"), struct_names={"Point"}
+        ).parse_program()
+        stmt = program.statements[0]
+        assert isinstance(stmt, LetStatement)
+        self.assertIsInstance(stmt.value, StructConstruction)
+        self.assertEqual(stmt.value.name.name, "Point")
+
+    def test_parser_seeds_enum_names(self):
+        from compiler.ast.nodes import VariantConstruction
+        program = Parser(
+            Lexer("let s = Status.Ready"), enum_names={"Status"}
+        ).parse_program()
+        stmt = program.statements[0]
+        assert isinstance(stmt, LetStatement)
+        self.assertIsInstance(stmt.value, VariantConstruction)
+        self.assertEqual(stmt.value.enum_name.name, "Status")
+
 
 if __name__ == "__main__":
     unittest.main()

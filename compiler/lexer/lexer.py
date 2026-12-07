@@ -154,6 +154,12 @@ class Lexer:
                 return Token(TokenType.KEYWORD_CATCH, value, line, column)
             if value == "fn":
                 return Token(TokenType.KEYWORD_FN, value, line, column)
+            if value == "from":
+                return Token(TokenType.KEYWORD_FROM, value, line, column)
+            if value == "import":
+                return Token(TokenType.KEYWORD_IMPORT, value, line, column)
+            if value == "pub":
+                return Token(TokenType.KEYWORD_PUB, value, line, column)
             if value == "struct":
                 return Token(TokenType.KEYWORD_STRUCT, value, line, column)
             if value == "enum":
