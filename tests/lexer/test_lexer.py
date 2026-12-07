@@ -307,6 +307,14 @@ class TestLexer(unittest.TestCase):
             ],
         )
 
+    def test_token_spans_carry_source_name(self):
+        tokens = Lexer("let x = 1", source_name="main.sw").tokenize()
+        self.assertEqual(tokens[1].span.source_name, "main.sw")
+
+    def test_token_spans_have_no_source_name_by_default(self):
+        tokens = Lexer("let x = 1").tokenize()
+        self.assertIsNone(tokens[1].span.source_name)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ from typing import Callable
 
 from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
-from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
+from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
 from compiler.semantic.checker import BUILTIN_NAMES, annotation_for_type
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
@@ -23,6 +23,7 @@ from runtime.values import (
     last_value,
     format_literal,
     format_value,
+    runtime_type_name,
     slice_value,
     sum_value,
     value_type_name,
@@ -150,7 +151,7 @@ class Interpreter:
                 key = (stmt.type_name.name, method.name.name)
                 if key in self.methods:
                     raise SwarnaRuntimeError(
-                        f"Duplicate method '{method.name.name}' for type '{stmt.type_name.name}'",
+                        f"Duplicate method '{method.name.name}' for type '{display_name(stmt.type_name.name)}'",
                         method.name.span,
                         hint="Give each method a unique name for its type.",
                     )
@@ -586,12 +587,12 @@ class Interpreter:
 
     def _call_method(self, expr: CallExpression) -> Value:
         receiver = self.eval_expression(expr.callee.object)
-        type_name = value_type_name(receiver)
+        type_name = runtime_type_name(receiver)
         name = expr.callee.name.name
         method = self.methods.get((type_name, name))
         if method is None:
             raise SwarnaRuntimeError(
-                f"Type '{type_name}' has no method '{name}'",
+                f"Type '{display_name(type_name)}' has no method '{name}'",
                 expr.callee.span,
                 hint="Declare the method in an impl block, or call a different method.",
                 category="unknown-method",

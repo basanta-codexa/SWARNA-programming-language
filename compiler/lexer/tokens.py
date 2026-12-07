@@ -74,8 +74,9 @@ class Token:
     line: int
     column: int
     source_length: int | None = field(default=None, compare=False, repr=False)
+    source_name: str | None = field(default=None, compare=False, repr=False)
 
     @property
     def span(self) -> SourceSpan:
         length = self.source_length if self.source_length is not None else max(1, len(self.value))
-        return SourceSpan(self.line, self.column, length)
+        return SourceSpan(self.line, self.column, length, self.source_name)

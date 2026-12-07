@@ -50,7 +50,7 @@ from compiler.ast.nodes import (
     WildcardPattern,
 )
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
-from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError
+from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError, display_name
 from runtime.values import UNIT, FunctionValue, format_literal
 
 
@@ -62,9 +62,10 @@ class Type:
 
     @property
     def label(self) -> str:
+        name = display_name(self.name)
         if not self.arguments:
-            return self.name
-        return f"{self.name}[{', '.join(argument.label for argument in self.arguments)}]"
+            return name
+        return f"{name}[{', '.join(argument.label for argument in self.arguments)}]"
 
     @property
     def is_list(self) -> bool:

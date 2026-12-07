@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from compiler.diagnostics import SourceSpan, SwarnaSyntaxError
 from compiler.lexer.tokens import Token, TokenType
 
@@ -6,8 +8,9 @@ IDENTIFIER_HINT = "Use only A-Z, a-z, 0-9, and underscore in names."
 
 
 class Lexer:
-    def __init__(self, source: str):
+    def __init__(self, source: str, source_name: str | None = None):
         self.source = source
+        self.source_name = source_name
         self.position = 0
         self.line = 1
         self.column = 1
@@ -103,6 +106,12 @@ class Lexer:
         return None
 
     def next_token(self) -> Token:
+        token = self._next_token()
+        if self.source_name is None:
+            return token
+        return replace(token, source_name=self.source_name)
+
+    def _next_token(self) -> Token:
         self._skip_whitespace_and_comments()
 
         if self.current_char is None:

@@ -226,6 +226,18 @@ class TestRenderDiagnostic(unittest.TestCase):
         error = DiagnosticError("boom", SourceSpan(3, 2), source_name="scores.csv")
         self.assertEqual(str(error), "boom at scores.csv:3:2")
 
+    def test_error_string_includes_span_source_name(self):
+        error = DiagnosticError("boom", SourceSpan(3, 2, source_name="math.sw"))
+        self.assertEqual(str(error), "boom at math.sw:3:2")
+
+    def test_render_uses_span_source_name(self):
+        error = DiagnosticError(
+            "boom", SourceSpan(2, 1, source_name="math.sw"), source="first\nsecond"
+        )
+        rendered = render_diagnostic("entry source", error)
+        self.assertIn("--> math.sw:2:1", rendered)
+        self.assertIn("second", rendered)
+
 
 class TestStructuredDiagnostics(unittest.TestCase):
     def test_codes_are_stable_strings(self):
@@ -272,6 +284,12 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "INVALID_GENERIC_DECLARATION": "E0233",
                 "CONFLICTING_INFERENCE": "E0234",
                 "UNRESOLVED_TYPE_VARIABLE": "E0235",
+                "UNKNOWN_MODULE": "E0240",
+                "UNKNOWN_IMPORT": "E0241",
+                "DUPLICATE_IMPORT": "E0242",
+                "CIRCULAR_IMPORT": "E0243",
+                "MISPLACED_IMPORT": "E0244",
+                "INVALID_MODULE_NAME": "E0245",
             },
         )
 

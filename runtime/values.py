@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass
 
 from compiler.ast.nodes import TypeAnnotation
-from compiler.diagnostics import MAX_INT_DIGITS, SourceSpan, SwarnaRuntimeError, SwarnaTypeError
+from compiler.diagnostics import MAX_INT_DIGITS, SourceSpan, SwarnaRuntimeError, SwarnaTypeError, display_name
 
 
 class _UnitValue:
@@ -257,6 +257,16 @@ def struct_with_field(
     return StructValue(struct.name, {**struct.fields, field_name: item})
 
 
+def runtime_type_name(value: Value) -> str:
+    """Return the internal type name used for method dispatch."""
+
+    if isinstance(value, StructValue):
+        return value.name
+    if isinstance(value, EnumValue):
+        return value.enum_name
+    return value_type_name(value)
+
+
 def value_type_name(value: Value) -> str:
     """Return the user-facing name of a runtime value's type."""
 
@@ -275,9 +285,9 @@ def value_type_name(value: Value) -> str:
     if isinstance(value, dict):
         return "Map"
     if isinstance(value, StructValue):
-        return value.name
+        return display_name(value.name)
     if isinstance(value, EnumValue):
-        return value.enum_name
+        return display_name(value.enum_name)
     if isinstance(value, FunctionValue):
         return "Function"
     return type(value).__name__
@@ -322,7 +332,7 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
                 f"{name}: {_format_item(item, _seen)}"
                 for name, item in value.fields.items()
             )
-            return f"{value.name} {{ {body} }}"
+            return f"{display_name(value.name)} {{ {body} }}"
         finally:
             _seen.discard(marker)
     if isinstance(value, EnumValue):
@@ -333,7 +343,7 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
             return CYCLE_MARKER
         _seen.add(marker)
         try:
-            label = f"{value.enum_name}.{value.variant}"
+            label = f"{display_name(value.enum_name)}.{value.variant}"
             if value.payload is None:
                 return label
             return f"{label}({_format_item(value.payload, _seen)})"

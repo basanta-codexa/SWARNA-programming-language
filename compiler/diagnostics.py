@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -7,6 +8,28 @@ from enum import Enum
 # Python 3.11+ limits int/str conversions to 4300 digits by default. SWARNA
 # applies the same limit explicitly so behavior is identical on 3.10 too.
 MAX_INT_DIGITS = 4300
+
+
+def display_name(name: str) -> str:
+    """Return the user-facing form of a possibly module-mangled name."""
+
+    return name.rsplit("$", 1)[-1]
+
+
+def strip_module_prefixes(text: str, module_names: set[str] | frozenset[str]) -> str:
+    """Remove resolver prefixes such as ``math$`` from a diagnostic message."""
+
+    if not text or not module_names:
+        return text
+    names = sorted(module_names, key=len, reverse=True)
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9_$])(?:" + "|".join(re.escape(name) for name in names) + r")\$"
+    )
+    while True:
+        stripped = pattern.sub("", text)
+        if stripped == text:
+            return text
+        text = stripped
 
 
 # Expanded, plain-language explanations keyed by error category. Raise sites
@@ -32,11 +55,16 @@ EXPLANATIONS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class SourceSpan:
-    """A location in source text. Lines and columns are 1-based."""
+    """A location in source text. Lines and columns are 1-based.
+
+    ``source_name`` identifies the file a span came from. It stays ``None``
+    for inline source and is set by the module resolver for file-based runs.
+    """
 
     line: int
     column: int
     length: int = 1
+    source_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -101,8 +129,9 @@ class DiagnosticError(Exception):
     def _format(self) -> str:
         if self.span is None:
             return self.message
-        if self.source_name is not None:
-            return f"{self.message} at {self.source_name}:{self.span.line}:{self.span.column}"
+        source_name = self.source_name or self.span.source_name
+        if source_name is not None:
+            return f"{self.message} at {source_name}:{self.span.line}:{self.span.column}"
         return f"{self.message} at line {self.span.line}, column {self.span.column}"
 
 
@@ -173,6 +202,12 @@ class DiagnosticCode(str, Enum):
     INVALID_GENERIC_DECLARATION = "E0233"
     CONFLICTING_INFERENCE = "E0234"
     UNRESOLVED_TYPE_VARIABLE = "E0235"
+    UNKNOWN_MODULE = "E0240"
+    UNKNOWN_IMPORT = "E0241"
+    DUPLICATE_IMPORT = "E0242"
+    CIRCULAR_IMPORT = "E0243"
+    MISPLACED_IMPORT = "E0244"
+    INVALID_MODULE_NAME = "E0245"
 
     @classmethod
     def for_diagnostic(
@@ -184,6 +219,16 @@ class DiagnosticCode(str, Enum):
             return cls.UNDEFINED_NAME
         if category == "type-mismatch":
             return cls.TYPE_MISMATCH
+        module_categories = {
+            "unknown-module": cls.UNKNOWN_MODULE,
+            "unknown-import": cls.UNKNOWN_IMPORT,
+            "duplicate-import": cls.DUPLICATE_IMPORT,
+            "circular-import": cls.CIRCULAR_IMPORT,
+            "misplaced-import": cls.MISPLACED_IMPORT,
+            "invalid-module-name": cls.INVALID_MODULE_NAME,
+        }
+        if category in module_categories:
+            return module_categories[category]
         struct_categories = {
             "unknown-struct": cls.UNKNOWN_STRUCT,
             "duplicate-struct": cls.DUPLICATE_STRUCT,
@@ -287,9 +332,10 @@ def render_diagnostic(source: str, error: DiagnosticError, explain: bool = False
     caret = " " * caret_start + "^" * caret_length
     gutter = len(str(line_no))
 
+    source_name = error.source_name or error.span.source_name
     lines = [
         f"error: {error.message}",
-        f"  --> {error.source_name + ':' if error.source_name else ''}{line_no}:{column}",
+        f"  --> {source_name + ':' if source_name else ''}{line_no}:{column}",
         f"  {' ' * gutter} |",
         f"  {line_no:>{gutter}} | {source_line}",
         f"  {' ' * gutter} | {caret}",

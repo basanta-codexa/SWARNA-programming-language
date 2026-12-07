@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
-from compiler.diagnostics import SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
+from compiler.diagnostics import SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
@@ -28,6 +28,7 @@ from runtime.values import (
     struct_get,
     struct_with_field,
     sum_value,
+    runtime_type_name,
     value_type_name,
     EnumValue,
     FunctionValue,
@@ -1108,11 +1109,11 @@ class VM:
         arguments = [self._pop(ins) for _ in range(argument_count)]
         arguments.reverse()
         receiver = self._pop(ins)
-        type_name = value_type_name(receiver)
+        type_name = runtime_type_name(receiver)
         function = self.functions.get(f"@method:{type_name}:{name}")
         if function is None:
             raise SwarnaRuntimeError(
-                f"Type '{type_name}' has no method '{name}'",
+                f"Type '{display_name(type_name)}' has no method '{name}'",
                 ins.span,
                 hint="Declare the method in an impl block, or call a different method.",
                 category="unknown-method",
