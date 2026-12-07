@@ -798,5 +798,112 @@ class TestCLIHelpers(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "1.0\n")
 
 
+class TestModuleCLI(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+        (self.root / "math.sw").write_text(
+            "pub fn square(x: Int) -> Int { x * x }\n"
+            "pub struct Point { x: Int, y: Int }\n",
+            encoding="utf-8",
+        )
+        self.main_path = self.root / "main.sw"
+        self.main_path.write_text(
+            "from math import square, Point\n"
+            "let point = Point { x: 3, y: 4 }\n"
+            "print(square(point.x), point.y)\n",
+            encoding="utf-8",
+        )
+
+    def tearDown(self):
+        self._temporary.cleanup()
+
+    def test_run_file_with_imports(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main([str(self.main_path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "9, 4\n")
+
+    def test_check_file_with_imports(self):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+            io.StringIO()
+        ):
+            code = main(["check", str(self.main_path)])
+        self.assertEqual(code, 0)
+
+    def test_vm_file_with_imports(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(["vm", str(self.main_path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "9, 4\n")
+
+    def test_bytecode_file_with_imports(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(["bytecode", str(self.main_path)])
+        self.assertEqual(code, 0)
+        self.assertIn("HALT", stdout.getvalue())
+
+    def test_error_in_module_names_module_file(self):
+        (self.root / "math.sw").write_text(
+            "pub fn bad(x: Int) -> String { x }\n", encoding="utf-8"
+        )
+        self.main_path.write_text(
+            "from math import bad\nprint(bad(1))\n", encoding="utf-8"
+        )
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = main(["check", str(self.main_path)])
+        self.assertEqual(code, 1)
+        output = stderr.getvalue()
+        self.assertIn(str(self.root / "math.sw"), output)
+        self.assertIn("pub fn bad", output)
+        self.assertNotIn("math$", output)
+
+    def test_missing_module_is_reported(self):
+        self.main_path.write_text("from missing import square\n", encoding="utf-8")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = main(["check", str(self.main_path)])
+        self.assertEqual(code, 1)
+        self.assertIn("Module 'missing' was not found", stderr.getvalue())
+
+    def test_stdin_resolves_imports_from_working_directory(self):
+        class Input:
+            def isatty(self):
+                return False
+
+            def read(self):
+                return "from math import square\nprint(square(3))\n"
+
+        stdout = io.StringIO()
+        with (
+            patch("sys.stdin", Input()),
+            patch("pathlib.Path.cwd", return_value=self.root),
+            contextlib.redirect_stdout(stdout),
+        ):
+            code = main(["--run"])
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "9\n")
+
+    def test_repl_rejects_imports(self):
+        stderr = io.StringIO()
+        inputs = iter(["from math import square", ":q"])
+        with (
+            patch("sys.stdin", FakeStdin()),
+            patch("builtins.input", side_effect=lambda _: next(inputs)),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = main(["repl"])
+        self.assertEqual(code, 0)
+        self.assertIn("Imports are not supported in the REPL yet", stderr.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

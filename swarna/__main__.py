@@ -6,7 +6,7 @@ from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.codegen.compiler import Compiler
 from compiler.diagnostics import DiagnosticError, render_diagnostic
 from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
+from compiler.modules.resolver import reject_imports, resolve_source
 from compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_from_annotation, type_of_value
 from runtime.interpreter import Interpreter
 from runtime.vm import VM
@@ -46,20 +46,32 @@ def lex_source(source: str) -> str:
     return "\n".join(f"{t.type.name} {t.value!r} ({t.line}:{t.column})" for t in tokens)
 
 
-def parse_source(source: str) -> str:
-    program = Parser(Lexer(source)).parse_program()
-    return repr(program)
+def parse_source(
+    source: str, *, source_name: str | None = None, base_dir=None
+) -> str:
+    resolved = resolve_source(
+        source, source_name=source_name, base_dir=base_dir
+    )
+    return repr(resolved.program)
 
 
-def emit_bytecode_source(source: str) -> str:
-    program = Parser(Lexer(source)).parse_program()
+def emit_bytecode_source(
+    source: str, *, source_name: str | None = None, base_dir=None
+) -> str:
+    resolved = resolve_source(
+        source, source_name=source_name, base_dir=base_dir
+    )
     checker = TypeChecker()
-    checker.check(program)
-    compiled = Compiler(
-        checker.expression_types,
-        checker.generic_instantiations,
-        checker.generic_call_targets,
-    ).compile(program)
+    try:
+        checker.check(resolved.program)
+        compiled = Compiler(
+            checker.expression_types,
+            checker.generic_instantiations,
+            checker.generic_call_targets,
+        ).compile(resolved.program)
+    except DiagnosticError as error:
+        resolved.attach_source(error)
+        raise
     lines = [repr(i) for i in compiled.instructions]
     for function in compiled.functions.values():
         lines.append(f"FUNCTION {function.name}/{len(function.parameters)}")
@@ -67,11 +79,19 @@ def emit_bytecode_source(source: str) -> str:
     return "\n".join(lines)
 
 
-def check_source(source: str) -> str:
+def check_source(
+    source: str, *, source_name: str | None = None, base_dir=None
+) -> str:
     """Parse and type-check the source without executing it."""
 
-    program = Parser(Lexer(source)).parse_program()
-    TypeChecker().check(program)
+    resolved = resolve_source(
+        source, source_name=source_name, base_dir=base_dir
+    )
+    try:
+        TypeChecker().check(resolved.program)
+    except DiagnosticError as error:
+        resolved.attach_source(error)
+        raise
     return ""
 
 
@@ -142,20 +162,32 @@ def run_source(
     source: str,
     interpreter: Interpreter | None = None,
     function_signatures: dict[str, FunctionSignature] | None = None,
+    *,
+    source_name: str | None = None,
+    base_dir=None,
 ) -> str:
-    program = Parser(Lexer(source)).parse_program()
+    resolved = resolve_source(
+        source, source_name=source_name, base_dir=base_dir
+    )
+    program = resolved.program
     if interpreter is None:
         interpreter = Interpreter()
     functions = _functions_from_interpreter(interpreter)
     if function_signatures is not None:
         functions.update(function_signatures)
     checker = TypeChecker(_bindings_from_interpreter(interpreter), functions)
-    checker.check(program)
-    if function_signatures is not None:
-        function_signatures.clear()
-        function_signatures.update(checker.functions)
     output_start = len(interpreter.output)
-    interpreter.eval(program, checker.expression_types, checker.generic_instantiations)
+    try:
+        checker.check(program)
+        if function_signatures is not None:
+            function_signatures.clear()
+            function_signatures.update(checker.functions)
+        interpreter.eval(
+            program, checker.expression_types, checker.generic_instantiations
+        )
+    except DiagnosticError as error:
+        resolved.attach_source(error)
+        raise
     return "\n".join(format_value(value) for value in interpreter.output[output_start:])
 
 
@@ -165,32 +197,42 @@ def run_vm_source(
     vm: VM | None = None,
     functions: dict[str, FunctionInfo] | None = None,
     function_signatures: dict[str, FunctionSignature] | None = None,
+    *,
+    source_name: str | None = None,
+    base_dir=None,
 ) -> str:
     """Run source on the VM, optionally preserving state across calls."""
 
-    program = Parser(Lexer(source)).parse_program()
+    resolved = resolve_source(
+        source, source_name=source_name, base_dir=base_dir
+    )
+    program = resolved.program
     initial_bindings = _bindings_from_env(vm.env, vm.constant) if vm is not None else {}
     checker = TypeChecker(initial_bindings, dict(function_signatures or {}))
-    checker.check(program)
-    if function_signatures is not None:
-        function_signatures.clear()
-        function_signatures.update(checker.functions)
-
-    compiled = Compiler(
-        checker.expression_types,
-        checker.generic_instantiations,
-        checker.generic_call_targets,
-    ).compile(program)
-    all_functions = dict(functions or {})
-    all_functions.update(compiled.functions)
-    if functions is not None:
-        functions.clear()
-        functions.update(all_functions)
-
     target_vm = vm if vm is not None else VM()
     target_vm.print_hook = print_hook
     output_start = len(target_vm.output)
-    target_vm.run(CompiledProgram(compiled.instructions, all_functions))
+    try:
+        checker.check(program)
+        if function_signatures is not None:
+            function_signatures.clear()
+            function_signatures.update(checker.functions)
+
+        compiled = Compiler(
+            checker.expression_types,
+            checker.generic_instantiations,
+            checker.generic_call_targets,
+        ).compile(program)
+        all_functions = dict(functions or {})
+        all_functions.update(compiled.functions)
+        if functions is not None:
+            functions.clear()
+            functions.update(all_functions)
+
+        target_vm.run(CompiledProgram(compiled.instructions, all_functions))
+    except DiagnosticError as error:
+        resolved.attach_source(error)
+        raise
     return "\n".join(format_value(value) for value in target_vm.output[output_start:])
 
 
@@ -236,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         return serve()
 
     source_name: str | None = None
+    base_dir = None
     mode_explicit = bool(
         args.run
         or args.vm
@@ -254,23 +297,35 @@ def main(argv: list[str] | None = None) -> int:
         return interpreter
 
     def run_streaming(source: str, interpreter: Interpreter) -> str:
-        run_source(source, interpreter)
+        run_source(
+            source,
+            interpreter,
+            source_name=source_name,
+            base_dir=base_dir,
+        )
         return ""
 
     def render(source: str, interpreter: Interpreter | None = None) -> str:
         if args.check:
-            check_source(source)
+            check_source(source, source_name=source_name, base_dir=base_dir)
             return ""
         if args.vm:
-            run_vm_source(source, stream)
+            run_vm_source(
+                source,
+                stream,
+                source_name=source_name,
+                base_dir=base_dir,
+            )
             return ""
         if args.run:
             run_streaming(source, interpreter or cli_interpreter())
             return ""
         if args.parse:
-            return parse_source(source)
+            return parse_source(source, source_name=source_name, base_dir=base_dir)
         if args.emit_bytecode:
-            return emit_bytecode_source(source)
+            return emit_bytecode_source(
+                source, source_name=source_name, base_dir=base_dir
+            )
         return lex_source(source)
 
     if args.source is not None:
@@ -296,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: Could not read '{args.source}': {e}", file=sys.stderr)
                 return 1
             source_name = str(candidate)
+            base_dir = candidate.parent
 
         run_file = is_file and not mode_explicit
         interpreter = cli_interpreter()
@@ -385,6 +441,8 @@ def main(argv: list[str] | None = None) -> int:
         elif line.startswith(":lex "):
             action, source = "lex", line[5:]
         try:
+            if action != "lex":
+                reject_imports(source)
             if action == "parse":
                 print(parse_source(source))
             elif action == "bytecode":
