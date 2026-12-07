@@ -55,4 +55,4 @@ Host, or package it:
 npm run package
 ```
 
-Then install the generated `.vsix` with `code --install-extension swarna-0.1.0.vsix`.
+Then install the generated `.vsix` with `code --install-extension swarna-0.2.0.vsix`.

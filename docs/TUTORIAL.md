@@ -229,7 +229,30 @@ try {
 Type errors are still caught before the program runs; use `swarna check` to see
 them without executing anything.
 
-## 10. Editor support
+## 10. Modules
+
+Split a program across sibling `.sw` files. Mark the declarations you want to
+share with `pub`, then import them by name:
+
+```swarna
+# math.sw
+pub fn square(x: Int) -> Int { x * x }
+pub struct Point { x: Int, y: Int }
+```
+
+```swarna
+# main.sw
+from math import square, Point
+
+let point = Point { x: 3, y: 4 }
+print(square(point.x), point.y)
+```
+
+Imports go at the top of the file, before any other statement. Dependencies run
+first, and each module runs once per program. See [Source modules](MODULES.md)
+for visibility, wildcard imports, cycle errors, and current limits.
+
+## 11. Editor support
 
 The VS Code extension highlights `.sw` files and runs the SWARNA language
 server for live diagnostics, document symbols, and completion. See
@@ -240,6 +263,7 @@ server for live diagnostics, document symbols, and completion. See
 - `examples/language_tour.sw` — lists, maps, strings, loops, and errors.
 - `examples/generics_tour.sw` — generic functions and structs.
 - `examples/team_averages.sw` — reading a CSV file and computing averages.
+- `examples/modules/main.sw` — importing functions and structs from another file.
 - The [language feature list](../README.md#language-features) and
   [known limitations](../README.md#known-limitations).
 
@@ -247,4 +271,5 @@ server for live diagnostics, document symbols, and completion. See
 swarna run examples/language_tour.sw
 swarna run examples/generics_tour.sw
 swarna run examples/team_averages.sw
+swarna run examples/modules/main.sw
 ```

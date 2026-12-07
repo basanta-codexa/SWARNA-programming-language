@@ -2,7 +2,7 @@
   "name": "swarna",
   "displayName": "SWARNA",
   "description": "SWARNA language support: syntax highlighting, live diagnostics, symbols, and completion.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "basanta-codexa",
   "license": "MIT",
   "repository": {

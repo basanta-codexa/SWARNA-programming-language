@@ -42,7 +42,7 @@ future 1.0 features are marked deferred rather than treated as defects.
 | D16 | Medium | Robustness | No parser nesting/input-size limits; VM has call-depth but no instruction/memory limits | parser recursion and VM dispatch are unbounded by policy; CPython recursion eventually raises `RecursionError` | Define configurable limits as a reliability feature, not a security sandbox |
 | D17 | Low | Runtime | `format_value` handles cycles but deep acyclic nesting can still hit Python recursion limits | `runtime/values.py` uses recursive formatting with a cycle set only | Add depth guard with a clear diagnostic if it becomes user-visible |
 | D18 | Low | Examples | RESOLVED — two realistic examples now covered | `9f42b0b`; `examples/language_tour.sw` plus `team_averages.sw`; 4 tests in `tests/test_examples.py` | Extend the tour when new language features land |
-| D19 | Deferred | Language | Structs and enums implemented; traits, generics, modules, closures, optional types, and `Result` still absent | `eaf3638`–`b7c7bf3` delivered structs and `645f6aa`–`516f056` delivered enums and matching end to end; remaining constructs absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 7–11 with ADRs; do not implement prematurely |
+| D19 | Deferred | Language | Structs, enums, generics, closures, methods, and modules implemented; traits, optional types, and `Result` still absent | `eaf3638`–`b7c7bf3` delivered structs, `645f6aa`–`516f056` enums and matching, and the 0.6.0 module work added flat sibling-file imports with `pub` visibility; remaining constructs absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 7–11 with ADRs; do not implement prematurely |
 | D20 | Deferred | VM | No GC, optimizer, debugger, formatter, linter, or LSP | absent; blueprint §6–§9 proposes them | Gate behind correctness, benchmarks, and explicit ADRs |
 
 ## 3. Detailed notes on high-severity items
@@ -129,8 +129,9 @@ Before calling the project portfolio-ready:
 11. Specify and implement structs — done at `b7c7bf3` (Task 5); struct HIR nodes and methods remain deferred.
 12. Specify and implement enums and pattern matching — done at `516f056` (Task 6); HIR enum nodes and additional pattern forms remain deferred.
 
-Longer-term blueprint work (HIR, verifier, additional pattern forms, modules,
-tooling, GC) should start only after these smaller items are complete.
+Longer-term blueprint work (HIR backend migration, verifier, additional pattern
+forms, module packages and qualified access, tooling, GC) should start only
+after these smaller items are complete.
 
 ## 6. Source of truth
 

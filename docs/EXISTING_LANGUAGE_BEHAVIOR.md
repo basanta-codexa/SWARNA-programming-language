@@ -64,8 +64,8 @@ let _hidden = true
 
 Reserved keywords include `let`, `const`, `true`, `false`, `if`, `else`,
 `elif`, `while`, `for`, `in`, `break`, `continue`, `return`, `throw`, `try`,
-`catch`, `fn`, `struct`, `enum`, `match`, `and`, `or`, and `not`. They cannot be
-used as binding or function names.
+`catch`, `fn`, `from`, `import`, `pub`, `struct`, `enum`, `match`, `and`, `or`,
+and `not`. They cannot be used as binding or function names.
 
 ### 3.3 Comments
 
@@ -328,6 +328,38 @@ fn describe(status: PaymentStatus) -> String {
 - Both the interpreter and the VM run enum programs with identical output and
   final environments.
 
+### 8.6 Modules
+
+Modules were added in 0.6.0. A module named `math` is the sibling file
+`math.sw`. Top-level declarations are private unless marked `pub`:
+
+```swarna
+# math.sw
+pub fn square(x: Int) -> Int { x * x }
+pub struct Point { x: Int, y: Int }
+```
+
+```swarna
+# main.sw
+from math import square, Point
+
+let point = Point { x: 3, y: 4 }
+print(square(point.x), point.y)
+```
+
+- Only `from module import name`, `from module import name, other`, and
+  `from module import *` exist. Qualified access such as `math.square(3)` and
+  `import math` are not implemented.
+- Imports are top-level only and must appear before any other statement.
+- Imports are resolved relative to the importing file's directory; stdin and
+  inline source use the working directory.
+- Dependencies initialize first, and each module runs once per program.
+- Circular imports are errors. Unknown modules, unknown or private names,
+  duplicate import names, misplaced imports, and invalid module names have
+  stable codes `E0240`–`E0245`.
+- Imported names are not re-exported. There are no aliases or packages.
+- The REPL rejects imports. The language server does not resolve modules yet.
+
 ## 9. Built-ins
 
 Current built-ins:
@@ -445,11 +477,11 @@ without an ADR:
 
 ## 14. Known limitations
 
-Not implemented: literal, nested, and guarded match patterns; traits, generics,
-modules, imports, package management, first-class functions, closures, optional
-types, sets, tuples, user-defined types beyond structs and enums, `Result`,
-bytecode verifier, formatter, linter, debugger, LSP, and custom garbage
-collection.
+Not implemented: literal, nested, and guarded match patterns; traits, packages,
+module aliases, re-exports, qualified access, optional types, sets, tuples,
+`Result`, bytecode verifier, formatter, linter, debugger, module-aware LSP
+support, and custom garbage collection. Modules are flat sibling files and do
+not support subdirectories.
 
 This document intentionally does not describe those proposed features. See
 the production blueprint for future direction.

@@ -8,9 +8,42 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Added
-- ADR 0012 defines source modules, `pub` visibility, flat `from ... import`
-  syntax, dependency-first initialization, and cycle detection.
 - `SHA256SUMS` is generated for every release asset.
+
+## [0.6.0] - 2026-12-07
+
+### Added
+- Source modules: a module named `math` is the sibling file `math.sw`.
+- `pub` visibility for top-level `fn`, `struct`, `enum`, `let`, and `const`
+  declarations. Declarations stay private by default.
+- Flat imports with `from math import square`, `from math import square, Point`,
+  and `from math import *`. Qualified access and `import math` are not part of
+  this release.
+- A module resolver that loads dependencies first, executes each module once,
+  and merges them into one program for the checker, interpreter, and VM.
+- Circular-import detection and actionable diagnostics for unknown modules,
+  unknown or private imports, duplicate import names, misplaced imports, and
+  invalid module names (`E0240`–`E0245`).
+- Diagnostics point at the file that contains the problem, with that file's
+  source line, even when the run started elsewhere.
+- The CLI resolves modules for `run`, `check`, `vm`, `parse`, and `bytecode`,
+  and for file and stdin input. The REPL rejects imports with a clear message.
+- `docs/MODULES.md`, a tutorial section, a runnable `examples/modules` program,
+  and README coverage.
+- The VS Code TextMate grammar highlights `from`, `import`, and `pub`; the
+  extension version is now `0.2.0`.
+
+### Changed
+- `from`, `import`, and `pub` are reserved keywords.
+- Merged module declarations use internal names, but user-facing output and
+  diagnostics show the names written in source.
+- ADR 0012 is now marked implemented.
+
+### Notes
+- Modules are sibling files in one directory. Subdirectories, packages,
+  aliases, re-exports, and qualified access are future work.
+- The language server does not resolve modules yet and reports an unsupported
+  statement for imports.
 
 ## [0.5.0] - 2026-12-06
 

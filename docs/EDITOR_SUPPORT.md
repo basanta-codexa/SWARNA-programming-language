@@ -85,7 +85,7 @@ The extension is not published to the VS Code Marketplace yet, so install the
 cd editors/vscode
 npm install
 npm run package
-code --install-extension swarna-0.1.0.vsix
+code --install-extension swarna-0.2.0.vsix
 ```
 
 For development, open `editors/vscode` in VS Code and press `F5` to launch an

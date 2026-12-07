@@ -1,6 +1,6 @@
 # ADR 0012: Source modules and flat imports
 
-**Status:** Accepted; implementation in progress
+**Status:** Accepted; implemented in 0.6.0
 
 **Date:** 2026-12-06
 

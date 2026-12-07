@@ -9,6 +9,7 @@ This project is in an early stage of development. The current implementation sup
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
 - [Install guide](docs/INSTALL.md)
 - [Tutorial](docs/TUTORIAL.md)
+- [Source modules](docs/MODULES.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
 - [Editor support](docs/EDITOR_SUPPORT.md)
@@ -129,6 +130,12 @@ swarna run examples/team_averages.sw
 swarna run examples/generics_tour.sw
 ```
 
+The repository also includes a two-file module example:
+
+```bash
+swarna run examples/modules/main.sw
+```
+
 ## Language features
 
 - **Types and bindings:** `Int`, `Float`, `String`, `Bool`, `List[T]`, `Map[K, V]`, and `Unit` (`()`); `let` and `const` bindings.
@@ -138,6 +145,7 @@ swarna run examples/generics_tour.sw
 - **Functions:** `fn` declarations, optional parameter and return annotations, `return`, recursion/mutual recursion, local scope, first-class function values, and closures.
 - **User-defined types:** `struct` declarations with fields, `enum` variants, `match` expressions, and `impl` methods with `self`.
 - **Generics:** monomorphized generic functions and structs, such as `fn identity[T](x: T) -> T` and `struct Box[T] { value: T }`, with explicit type arguments (`identity[Int](1)`) or inference from the values you pass (`identity(1)`).
+- **Modules:** split a program across sibling `.sw` files, export names with `pub`, and import them with `from math import square`, `from math import square, Point`, or `from math import *`. Modules initialize dependency-first and run once. See [Source modules](docs/MODULES.md).
 - **Collections and strings:** List and map literals, indexing, map assignment and `get`, `len`, list concatenation with `+`, string/list indexing with `start:end` slices (negative bounds allowed), string iteration, and `range(...)`.
 - **Built-ins and I/O:** `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, and `sum`. `print` accepts one or more comma-separated values and joins them with `, ` on one line: `print("Hello", 12)` prints `Hello, 12`. As an expression, `print(...)` returns `Unit` (`()`).
 - **Tooling:** Interpreter and bytecode VM execution paths, REPL, verb-style subcommands, source diagnostics with hints, `--check` for type-check-only runs, a language server (`swarna lsp`) with live diagnostics, document symbols, and completion, and `--explain` for selected error categories.
@@ -145,7 +153,7 @@ swarna run examples/generics_tour.sw
 
 ## Known limitations
 
-- No modules/imports, type aliases, string interpolation, or concurrency.
+- No type aliases, string interpolation, or concurrency. Modules are flat sibling files with no subdirectories, aliases, selective re-exports, or qualified access. The REPL and language server do not support imports yet.
 - Generics are monomorphized and inferred from argument types only; traits, generic constraints (`T: Trait`), generic methods, and generic function values are not implemented yet.
 - Strings do not support element assignment; `let` lists support index assignment and both lists and strings support slicing. Maps support assignment and `get`, but not deletion or entry iteration helpers.
 - Collections are homogeneous. Map keys must be `Int`, `Float`, `String`, or `Bool`.

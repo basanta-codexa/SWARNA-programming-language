@@ -31,9 +31,39 @@ class TestVsCodeExtension(unittest.TestCase):
     def test_grammar_covers_keywords_types_and_builtins(self):
         grammar = self.read_json("syntaxes/swarna.tmLanguage.json")
         text = json.dumps(grammar)
-        for token in ("fn", "struct", "enum", "match", "Int", "List", "print"):
+        for token in (
+            "fn",
+            "struct",
+            "enum",
+            "match",
+            "from",
+            "import",
+            "pub",
+            "Int",
+            "List",
+            "print",
+        ):
             with self.subTest(token=token):
                 self.assertIn(token, text)
+
+    def test_grammar_highlights_module_keywords(self):
+        grammar = self.read_json("syntaxes/swarna.tmLanguage.json")
+        keywords = grammar["repository"]["keywords"]["patterns"]
+        imports = next(
+            pattern
+            for pattern in keywords
+            if pattern["name"] == "keyword.control.import.swarna"
+        )
+        self.assertIn("from", imports["match"])
+        self.assertIn("import", imports["match"])
+        declarations = grammar["repository"]["declarations"]["patterns"]
+        self.assertTrue(
+            any(
+                pattern.get("name") == "storage.modifier.pub.swarna"
+                and "pub" in pattern["match"]
+                for pattern in declarations
+            )
+        )
 
     def test_language_configuration_uses_hash_comments(self):
         config = self.read_json("language-configuration.json")
