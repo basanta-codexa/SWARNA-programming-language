@@ -126,6 +126,11 @@ class DiagnosticError(Exception):
             return EXPLANATIONS.get(self.category)
         return None
 
+    def diagnostics(self) -> tuple["DiagnosticError", ...]:
+        """Return the individual diagnostics this error stands for."""
+
+        return (self,)
+
     def _format(self) -> str:
         if self.span is None:
             return self.message
@@ -141,6 +146,33 @@ class SwarnaSyntaxError(DiagnosticError, SyntaxError):
 
 class SwarnaSemanticError(DiagnosticError):
     """A compile-time semantic diagnostic."""
+
+
+class SwarnaSemanticErrorGroup(SwarnaSemanticError):
+    """Several semantic diagnostics reported by one check.
+
+    The group behaves like its first error so callers that expect a single
+    diagnostic keep working. Use ``diagnostics()`` to reach every error.
+    """
+
+    def __init__(self, errors: list[DiagnosticError] | tuple[DiagnosticError, ...]):
+        self.errors = tuple(errors)
+        if not self.errors:
+            raise ValueError("a diagnostic group needs at least one error")
+        first = self.errors[0]
+        super().__init__(
+            first.message,
+            first.span,
+            first.hint,
+            explanation=first.explanation,
+            category=first.category,
+            source=first.source,
+            source_name=first.source_name,
+            labels=first.labels,
+        )
+
+    def diagnostics(self) -> tuple[DiagnosticError, ...]:
+        return self.errors
 
 
 class SwarnaRuntimeError(DiagnosticError, RuntimeError):

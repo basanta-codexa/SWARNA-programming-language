@@ -41,8 +41,9 @@ when strings contain emoji or other non-BMP characters.
 
 ### Current limits
 
-- The checker reports the first error and stops, so a file shows one diagnostic
-  at a time until it is fixed. Reporting multiple errors needs a checker change.
+- Diagnostics report every semantic error the checker finds, recovering at
+  top-level statement, function, and impl boundaries. An error inside a single
+  expression still ends checking of that statement, function, or method.
 - Completion includes public names imported from sibling modules, with the
   declaration kind. Document symbols still describe only the open file.
 - No rename, hover, code actions, or document formatting through LSP yet; use

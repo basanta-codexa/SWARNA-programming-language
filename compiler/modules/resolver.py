@@ -18,6 +18,7 @@ from compiler.diagnostics import (
     DiagnosticError,
     SourceSpan,
     SwarnaSemanticError,
+    SwarnaSemanticErrorGroup,
     strip_module_prefixes,
 )
 from compiler.lexer.lexer import Lexer
@@ -92,6 +93,11 @@ class ResolvedProgram:
         Merged programs carry mangled names such as ``math$square``. Render
         the names a user wrote, not the resolver's internal prefixes.
         """
+
+        if isinstance(error, SwarnaSemanticErrorGroup):
+            for item in error.errors:
+                self.attach_source(item)
+            return error
 
         name = error.source_name
         if name is None and error.span is not None:

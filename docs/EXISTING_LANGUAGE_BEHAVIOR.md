@@ -453,6 +453,14 @@ payload mismatch). They are derived from the raise-site category first,
 then from the error class. Codes, severity, and labels are structured data only:
 the CLI still renders errors without showing codes or labels.
 
+`swarna check` and the language server report every semantic error they can
+find. The checker recovers after an error at the next top-level statement,
+function, or impl block, so independent mistakes are shown together. It does
+not recover inside a single expression or block, because continuing with a
+partially inferred type tends to produce follow-on errors at the wrong place.
+An error while declaring types or functions stops that declaration pass, since
+later declarations may depend on it.
+
 ## 12. CLI behavior
 
 Current flags:

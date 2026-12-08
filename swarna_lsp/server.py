@@ -368,8 +368,13 @@ class LanguageServer:
         try:
             if path is None:
                 program = Parser(Lexer(text)).parse_program()
-                TypeChecker().check(program)
-                return {uri: []}
+                errors = TypeChecker().check_all(program)
+                return {
+                    uri: [
+                        self._diagnostic(error.source or text, error)
+                        for error in errors
+                    ]
+                }
             resolved = resolve_source(
                 text,
                 source_name=str(path),
@@ -377,11 +382,23 @@ class LanguageServer:
                 entry_name=path.stem,
             )
             targets = self._module_targets(uri, resolved)
-            try:
-                TypeChecker().check(resolved.program)
-            except DiagnosticError as error:
+            errors = TypeChecker().check_all(resolved.program)
+            result: dict[str, list[dict[str, Any]]] = {
+                target: [] for target in targets
+            }
+            result.setdefault(uri, [])
+            for error in errors:
                 resolved.attach_source(error)
-                raise
+                owner = error.source_name
+                if owner is None and error.span is not None:
+                    owner = error.span.source_name
+                owner_uri = uri
+                if owner is not None:
+                    owner_uri = self._owner_uri(uri, resolved, owner)
+                result.setdefault(owner_uri, []).append(
+                    self._diagnostic(error.source or text, error)
+                )
+            return result
         except DiagnosticError as error:
             owner = error.source_name
             if owner is None and error.span is not None:
@@ -410,7 +427,6 @@ class LanguageServer:
                     }
                 ]
             }
-        return {target: [] for target in targets}
 
     @staticmethod
     def _module_targets(uri: str, resolved: ResolvedProgram) -> set[str]:

@@ -4,7 +4,11 @@ from pathlib import Path
 
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import DiagnosticError, render_diagnostic
+from compiler.diagnostics import (
+    DiagnosticError,
+    SwarnaSemanticErrorGroup,
+    render_diagnostic,
+)
 from compiler.lexer.lexer import Lexer
 from compiler.modules.resolver import reject_imports, resolve_source
 from compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_from_annotation, type_of_value
@@ -82,17 +86,40 @@ def emit_bytecode_source(
 def check_source(
     source: str, *, source_name: str | None = None, base_dir=None
 ) -> str:
-    """Parse and type-check the source without executing it."""
+    """Parse and type-check the source without executing it.
+
+    Reports every semantic error the checker can find, not only the first.
+    """
 
     resolved = resolve_source(
         source, source_name=source_name, base_dir=base_dir
     )
     try:
-        TypeChecker().check(resolved.program)
+        errors = TypeChecker().check_all(resolved.program)
+        if len(errors) == 1:
+            raise errors[0]
+        if errors:
+            raise SwarnaSemanticErrorGroup(errors)
     except DiagnosticError as error:
         resolved.attach_source(error)
         raise
     return ""
+
+
+def _print_diagnostics(
+    source: str,
+    error: DiagnosticError,
+    *,
+    source_name: str | None = None,
+    explain: bool = False,
+) -> None:
+    """Render every diagnostic in an error, one after another."""
+
+    for item in error.diagnostics():
+        if source_name and item.source is None and item.source_name is None:
+            item.source_name = source_name
+        text = item.source if item.source is not None else source
+        print(render_diagnostic(text, item, explain=explain), file=sys.stderr)
 
 
 _ALIASES = {
@@ -424,9 +451,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             output = run_streaming(source, interpreter) if run_file else render(source, interpreter)
         except DiagnosticError as e:
-            if source_name and e.source is None and e.source_name is None:
-                e.source_name = source_name
-            print(render_diagnostic(source, e, explain=args.explain), file=sys.stderr)
+            _print_diagnostics(
+                source, e, source_name=source_name, explain=args.explain
+            )
             return 1
         except SyntaxError as e:
             prefix = f"{source_name}: " if source_name else ""
@@ -448,7 +475,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             output = render(source, cli_interpreter())
         except DiagnosticError as e:
-            print(render_diagnostic(source, e, explain=args.explain), file=sys.stderr)
+            _print_diagnostics(source, e, explain=args.explain)
             return 1
         except SyntaxError as e:
             print(f"error: {e}", file=sys.stderr)
@@ -520,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(lex_source(source))
         except DiagnosticError as e:
-            print(render_diagnostic(source, e, explain=explain), file=sys.stderr)
+            _print_diagnostics(source, e, explain=explain)
         except SyntaxError as e:
             print(f"error: {e}", file=sys.stderr)
         except (NameError, TypeError, ZeroDivisionError, RuntimeError, ValueError, OverflowError) as e:

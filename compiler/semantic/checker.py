@@ -305,6 +305,33 @@ class TypeChecker:
         self.block_depth = 0
 
     def check(self, program: Program) -> None:
+        """Check a program and raise the first semantic error, if any."""
+
+        self._run(program, collect=False)
+
+    def check_all(self, program: Program) -> list[SwarnaSemanticError]:
+        """Check a program and return every semantic error found.
+
+        The checker recovers at top-level statement, function, and impl
+        boundaries. It intentionally does not recover inside a single
+        expression or block, because continuing with a partially inferred type
+        usually causes follow-on errors that point at the wrong place.
+
+        Declaration errors (duplicate names, invalid annotations) are found
+        before any body is checked. If one of those stops declaration, the
+        declarations after it are not reliable, so the checker reports that
+        error and returns instead of continuing.
+
+        The checker state after a successful call is the same as after
+        ``check``. After a failed call it restores the state from before the
+        call, so callers never observe a half-checked program.
+        """
+
+        return self._run(program, collect=True)
+
+    def _run(
+        self, program: Program, *, collect: bool
+    ) -> list[SwarnaSemanticError]:
         saved_env = dict(self.env)
         saved_functions = dict(self.functions)
         saved_structs = {name: dict(fields) for name, fields in self.structs.items()}
@@ -324,29 +351,53 @@ class TypeChecker:
         self.generic_instantiations = {}
         self.generic_call_targets = {}
         self.block_depth = 0
+
+        errors: list[SwarnaSemanticError] = []
+
+        def recover(action) -> None:
+            try:
+                action()
+            except SwarnaSemanticError as error:
+                if not collect:
+                    raise
+                errors.append(error)
+
         try:
-            self._register_enum_names(program)
-            self._declare_structs(program)
-            self._resolve_enum_variants(program)
-            self._declare_functions(program)
-            self._declare_methods(program)
-            self._infer_function_returns(program)
-            for stmt in program.statements:
-                if isinstance(stmt, (FunctionDeclaration, ImplDeclaration)):
-                    continue
-                self.check_statement(stmt)
-            for stmt in program.statements:
-                if isinstance(stmt, FunctionDeclaration):
-                    self.check_function(stmt)
-            for stmt in program.statements:
-                if isinstance(stmt, ImplDeclaration):
-                    self.check_impl(stmt)
+            try:
+                self._register_enum_names(program)
+                self._declare_structs(program)
+                self._resolve_enum_variants(program)
+                self._declare_functions(program)
+                self._declare_methods(program)
+            except SwarnaSemanticError as error:
+                if not collect:
+                    raise
+                errors.append(error)
+            else:
+                self._infer_function_returns(program)
+                for stmt in program.statements:
+                    if isinstance(stmt, (FunctionDeclaration, ImplDeclaration)):
+                        continue
+                    recover(lambda stmt=stmt: self.check_statement(stmt))
+                for stmt in program.statements:
+                    if isinstance(stmt, FunctionDeclaration):
+                        recover(lambda stmt=stmt: self.check_function(stmt))
+                for stmt in program.statements:
+                    if isinstance(stmt, ImplDeclaration):
+                        recover(lambda stmt=stmt: self.check_impl(stmt))
         except SwarnaSemanticError:
             self.env = saved_env
             self.functions = saved_functions
             self.structs = saved_structs
             self.enums = saved_enums
             raise
+
+        if errors:
+            self.env = saved_env
+            self.functions = saved_functions
+            self.structs = saved_structs
+            self.enums = saved_enums
+        return errors
 
     def _register_enum_names(self, program: Program) -> None:
         for stmt in program.statements:

@@ -350,6 +350,57 @@ class TestModuleDiagnostics(unittest.TestCase):
         self.assertEqual(diagnostics[0]["code"], "E0202")
         self.assertIn("hint:", diagnostics[0]["message"])
 
+    def test_multiple_errors_in_one_file_are_all_published(self):
+        _, replies = self.exchange_open(
+            self.root / "main.sw",
+            "print(first_missing)\n"
+            'let value: Int = "text"\n'
+            "print(second_missing)\n",
+        )
+        diagnostics = diagnostics_by_uri(replies)[
+            (self.root / "main.sw").as_uri()
+        ]
+        self.assertEqual(len(diagnostics), 3)
+        messages = " ".join(item["message"] for item in diagnostics)
+        self.assertIn("first_missing", messages)
+        self.assertIn("binding 'value'", messages)
+        self.assertIn("second_missing", messages)
+
+    def test_errors_in_the_entry_and_an_imported_module_are_both_published(self):
+        math = self.write("math.sw", 'pub fn square(x: Int) -> Int { x + "a" }\n')
+        main = self.write(
+            "main.sw",
+            "from math import square\nprint(missing)\nprint(square(3))\n",
+        )
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        self.assertEqual(len(published[main.as_uri()]), 1)
+        self.assertIn("missing", published[main.as_uri()][0]["message"])
+        self.assertEqual(len(published[math.as_uri()]), 1)
+
+    def test_multiple_errors_in_an_imported_module_are_grouped_there(self):
+        math = self.write(
+            "math.sw",
+            'pub fn a() -> Int { "x" }\n'
+            'pub fn b() -> String { 1 }\n',
+        )
+        main = self.write(
+            "main.sw",
+            "from math import a, b\nprint(a(), b())\n",
+        )
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        self.assertEqual(published[main.as_uri()], [])
+        diagnostics = published[math.as_uri()]
+        self.assertEqual(len(diagnostics), 2)
+        messages = " ".join(item["message"] for item in diagnostics)
+        self.assertIn("Function 'a'", messages)
+        self.assertIn("Function 'b'", messages)
+
     def test_syntax_error_in_imported_module_is_published_for_that_file(self):
         math = self.write("math.sw", "pub fn square(x: Int) -> Int {\n")
         main = self.write(

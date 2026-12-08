@@ -113,7 +113,7 @@ without installing it with `python -m swarna`.
 | --- | --- |
 | `swarna run file.sw` | Run a program on the interpreter |
 | `swarna vm file.sw` | Run a program on the bytecode VM |
-| `swarna check file.sw` | Parse and type-check without running |
+| `swarna check file.sw` | Parse and type-check without running; reports all errors |
 | `swarna repl` | Start an interactive session |
 | `swarna lex file.sw` | Print tokens |
 | `swarna parse file.sw` | Print the syntax tree |

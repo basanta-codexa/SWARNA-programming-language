@@ -15,6 +15,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   would change, and `-` reads stdin and writes stdout. The formatter normalizes
   indentation, spacing, blank lines, and the final newline while preserving
   comments and line breaks.
+- `swarna check` and language server diagnostics now report every semantic
+  error they can find, not only the first. The checker recovers at top-level
+  statement, function, and impl boundaries.
 
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the
