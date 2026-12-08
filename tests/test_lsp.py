@@ -1,4 +1,5 @@
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from swarna_lsp.server import (
     encode_message,
     read_message,
     _range_for_span,
+    _uri_for_path,
 )
 
 
@@ -281,6 +283,39 @@ class TestModuleDiagnostics(unittest.TestCase):
                 exit_notification(),
             ]
         )
+
+    def linked_root(self):
+        real = self.root / "real"
+        real.mkdir()
+        link = self.root / "linked"
+        try:
+            os.symlink(real, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("this platform cannot create directory symlinks")
+        return real, link
+
+    def test_uri_for_a_symlinked_directory_keeps_the_client_path(self):
+        _, link = self.linked_root()
+        path = link / "main.sw"
+        self.assertEqual(_uri_for_path(path), path.as_uri())
+
+    def test_imported_diagnostics_use_the_opened_path_form(self):
+        real, link = self.linked_root()
+        (real / "math.sw").write_text(
+            'pub fn square(x: Int) -> Int { x + "a" }\n', encoding="utf-8"
+        )
+        (real / "main.sw").write_text(
+            "from math import square\nprint(square(3))\n", encoding="utf-8"
+        )
+        main = link / "main.sw"
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        math = link / "math.sw"
+        self.assertEqual(published[main.as_uri()], [])
+        self.assertEqual(len(published[math.as_uri()]), 1)
+        self.assertNotIn((real / "math.sw").as_uri(), published)
 
     def test_imports_are_checked_without_unsupported_statement(self):
         math = self.write(

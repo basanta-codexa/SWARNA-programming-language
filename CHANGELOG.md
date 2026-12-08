@@ -10,6 +10,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ### Added
 - `SHA256SUMS` is generated for every release asset.
 
+### Fixed
+- Language server diagnostics for imported modules now stay attached to the
+  path the editor opened, including workspaces that use symlinks, junctions,
+  or short paths.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added

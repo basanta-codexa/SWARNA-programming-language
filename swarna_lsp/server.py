@@ -187,7 +187,11 @@ def _path_for_uri(uri: str) -> Path | None:
 
 
 def _uri_for_path(path: str | Path) -> str:
-    return Path(path).resolve().as_uri()
+    # Use the path form the client already has. ``resolve()`` follows symlinks
+    # and junctions, so a file under ``/var`` on macOS (or a linked temp
+    # directory on Windows) would map to a different URI than the document the
+    # editor opened, and diagnostics would be published under an unknown URI.
+    return Path(os.path.abspath(os.fspath(path))).as_uri()
 
 
 @dataclass
