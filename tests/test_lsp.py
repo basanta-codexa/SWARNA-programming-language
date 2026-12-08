@@ -379,6 +379,93 @@ class TestModuleDiagnostics(unittest.TestCase):
         self.assertEqual(diagnostics[0]["range"]["start"]["line"], 0)
 
 
+class TestImportedCompletion(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+
+    def tearDown(self):
+        self._temporary.cleanup()
+
+    def write(self, name, source):
+        path = self.root / name
+        path.write_text(source, encoding="utf-8")
+        return path
+
+    def completion(self, main):
+        uri = main.as_uri()
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document_at(uri, main.read_text(encoding="utf-8")),
+                {
+                    "jsonrpc": "2.0",
+                    "id": 10,
+                    "method": "textDocument/completion",
+                    "params": {"textDocument": {"uri": uri}},
+                },
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        for reply in replies:
+            if reply.get("id") == 10:
+                return reply["result"]
+        self.fail("completion response was not sent")
+
+    def test_explicit_imports_are_completed_with_their_kind(self):
+        self.write(
+            "math.sw",
+            "pub fn square(x: Int) -> Int { x * x }\n"
+            "pub struct Point { x: Int }\n"
+            "pub const LIMIT = 10\n"
+            "fn helper() -> Int { 1 }\n",
+        )
+        main = self.write(
+            "main.sw",
+            "from math import square, Point, helper\nprint(square(3))\n",
+        )
+        result = self.completion(main)
+        items = {item["label"]: item for item in result["items"]}
+        self.assertEqual(items["square"]["kind"], 3)
+        self.assertEqual(items["Point"]["kind"], 22)
+        self.assertEqual(items["square"]["detail"], "imported from math")
+        self.assertNotIn("helper", items)
+        self.assertNotIn("LIMIT", items)
+        self.assertIn("print", items)
+
+    def test_wildcard_imports_offer_every_public_name(self):
+        self.write(
+            "math.sw",
+            "pub fn square(x: Int) -> Int { x * x }\n"
+            "pub struct Point { x: Int }\n"
+            "pub const LIMIT = 10\n"
+            "fn helper() -> Int { 1 }\n",
+        )
+        main = self.write(
+            "main.sw", "from math import *\nprint(square(3))\n"
+        )
+        result = self.completion(main)
+        items = {item["label"]: item for item in result["items"]}
+        self.assertEqual(items["square"]["kind"], 3)
+        self.assertEqual(items["Point"]["kind"], 22)
+        self.assertEqual(items["LIMIT"]["kind"], 21)
+        self.assertNotIn("helper", items)
+
+    def test_completion_survives_an_incomplete_document_and_missing_module(self):
+        self.write("math.sw", "pub fn square(x: Int) -> Int { x * x }\n")
+        main = self.write(
+            "main.sw",
+            "from missing import value\n"
+            "from math import square\n"
+            "let total = \n",
+        )
+        result = self.completion(main)
+        labels = {item["label"] for item in result["items"]}
+        self.assertIn("square", labels)
+        self.assertIn("let", labels)
+
+
 class TestSymbolsAndCompletion(unittest.TestCase):
     def _request(self, method, source):
         _, replies = exchange(

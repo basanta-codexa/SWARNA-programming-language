@@ -359,7 +359,8 @@ print(square(point.x), point.y)
   stable codes `E0240`–`E0245`.
 - Imported names are not re-exported. There are no aliases or packages.
 - The REPL rejects imports. The language server resolves sibling imports for
-  diagnostics; completion and document symbols still cover only the open file.
+  diagnostics and offers imported names in completion; document symbols still
+  cover only the open file.
 
 ## 9. Built-ins
 

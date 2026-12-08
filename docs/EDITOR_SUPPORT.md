@@ -22,7 +22,7 @@ It speaks JSON-RPC 2.0 over stdio with the standard `Content-Length` framing.
 | --- | --- | --- |
 | Diagnostics | `textDocument/publishDiagnostics` | Runs the real resolver, parser, and type checker on open, change, and save. File URIs resolve sibling imports and publish diagnostics for the file that owns each error. |
 | Document symbols | `textDocument/documentSymbol` | Top-level structs, enums, functions, impl blocks, and bindings; methods appear as impl children. |
-| Completion | `textDocument/completion` | Keywords, built-in types, and built-in functions. |
+| Completion | `textDocument/completion` | Keywords, built-in types and functions, and public names imported from sibling modules. |
 
 Sync is full-document (`change: 1`): the client sends the whole buffer on every
 change. SWARNA files are small, and this keeps the server simple and correct.
@@ -43,8 +43,8 @@ when strings contain emoji or other non-BMP characters.
 
 - The checker reports the first error and stops, so a file shows one diagnostic
   at a time until it is fixed. Reporting multiple errors needs a checker change.
-- Completion and document symbols still describe the open file; names from
-  imported modules are not offered yet.
+- Completion includes public names imported from sibling modules, with the
+  declaration kind. Document symbols still describe only the open file.
 - No rename, formatting, hover, or code actions yet.
 - Full sync only; incremental sync is a later optimization.
 

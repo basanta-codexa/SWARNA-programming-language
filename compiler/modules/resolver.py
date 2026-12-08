@@ -206,6 +206,16 @@ def _scan_module(source: str, source_name: str | None) -> ModuleScan:
     return ModuleScan(declarations=declarations, imports=imports)
 
 
+def scan_source(source: str, source_name: str | None = None) -> ModuleScan:
+    """Return top-level declarations and imports without parsing the file.
+
+    Editor tooling uses this to offer imported names even while the document is
+    still being typed and cannot be parsed yet.
+    """
+
+    return _scan_module(source, source_name)
+
+
 def _record_declaration(
     tokens: list[Token],
     index: int,

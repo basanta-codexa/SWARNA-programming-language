@@ -37,7 +37,7 @@ from compiler.ast.nodes import (
 )
 from compiler.diagnostics import DiagnosticCode, DiagnosticError, SourceSpan
 from compiler.lexer.lexer import Lexer
-from compiler.modules.resolver import ResolvedProgram, resolve_source
+from compiler.modules.resolver import ResolvedProgram, resolve_source, scan_source
 from compiler.parser.parser import Parser
 from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
 from swarna import __version__
@@ -60,8 +60,20 @@ SYMBOL_STRUCT = 23
 
 # LSP CompletionItemKind values.
 COMPLETION_FUNCTION = 3
+COMPLETION_VARIABLE = 6
 COMPLETION_CLASS = 7
+COMPLETION_ENUM = 13
 COMPLETION_KEYWORD = 14
+COMPLETION_CONSTANT = 21
+COMPLETION_STRUCT = 22
+
+COMPLETION_KINDS = {
+    "fn": COMPLETION_FUNCTION,
+    "struct": COMPLETION_STRUCT,
+    "enum": COMPLETION_ENUM,
+    "let": COMPLETION_VARIABLE,
+    "const": COMPLETION_CONSTANT,
+}
 
 KEYWORDS = (
     "let",
@@ -260,10 +272,16 @@ class LanguageServer:
             return self._publish(uri, "")
 
         if method == "textDocument/completion":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            text = self.documents[uri].text if uri in self.documents else ""
             return [
                 self._response(
                     message_id,
-                    {"isIncomplete": False, "items": self._completion_items()},
+                    {
+                        "isIncomplete": False,
+                        "items": self._completion_items(uri, text),
+                    },
                 )
             ]
         if method == "textDocument/documentSymbol":
@@ -434,7 +452,7 @@ class LanguageServer:
         return diagnostic
 
     @staticmethod
-    def _completion_items() -> list[dict[str, Any]]:
+    def _completion_items(uri: str, text: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         for keyword in KEYWORDS:
             items.append(
@@ -460,6 +478,56 @@ class LanguageServer:
                     "detail": "built-in function",
                 }
             )
+        items.extend(LanguageServer._imported_completion_items(uri, text))
+        return items
+
+    @staticmethod
+    def _imported_completion_items(
+        uri: str, text: str
+    ) -> list[dict[str, Any]]:
+        """Offer public names the open file imports from sibling modules."""
+
+        path = _path_for_uri(uri)
+        if path is None:
+            return []
+        try:
+            document = scan_source(text, str(path))
+        except DiagnosticError:
+            return []
+
+        items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for spec in document.imports:
+            module_name = spec.module.name
+            module_path = path.parent / f"{module_name}.sw"
+            try:
+                module_scan = scan_source(
+                    module_path.read_text(encoding="utf-8"), str(module_path)
+                )
+            except (OSError, DiagnosticError):
+                continue
+
+            if spec.names is None:
+                candidates = module_scan.public_declarations.items()
+            else:
+                candidates = (
+                    (identifier.name, module_scan.declarations[identifier.name])
+                    for identifier in spec.names
+                    if identifier.name in module_scan.declarations
+                )
+            for name, declaration in candidates:
+                if not declaration.public or name in seen:
+                    continue
+                seen.add(name)
+                items.append(
+                    {
+                        "label": name,
+                        "kind": COMPLETION_KINDS.get(
+                            declaration.kind, COMPLETION_FUNCTION
+                        ),
+                        "detail": f"imported from {module_name}",
+                    }
+                )
         return items
 
     def _symbols(self, text: str) -> list[dict[str, Any]]:

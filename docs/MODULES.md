@@ -118,5 +118,6 @@ error: Circular import: a -> b -> a
   remote registries.
 - Qualified access and module values are future work.
 - The language server resolves sibling imports for diagnostics and publishes
-  each error against the file that owns it. Completion and document symbols
-  still describe only the open file.
+  each error against the file that owns it. Completion includes the public
+  names imported from sibling modules; document symbols still describe only
+  the open file.
