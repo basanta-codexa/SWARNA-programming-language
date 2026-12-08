@@ -45,7 +45,8 @@ when strings contain emoji or other non-BMP characters.
   at a time until it is fixed. Reporting multiple errors needs a checker change.
 - Completion includes public names imported from sibling modules, with the
   declaration kind. Document symbols still describe only the open file.
-- No rename, formatting, hover, or code actions yet.
+- No rename, hover, code actions, or document formatting through LSP yet; use
+  `swarna fmt` from the terminal.
 - Full sync only; incremental sync is a later optimization.
 
 ## VS Code extension

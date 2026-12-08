@@ -471,7 +471,10 @@ produces a `file not found` diagnostic instead of being lexed as source. Source
 can be piped through stdin. With no source and an interactive terminal, the CLI
 starts a REPL with `:lex`, `:parse`, `:bytecode`, `:run`, and `:vm` prefixes.
 
-There is no subcommand-style CLI such as `swarna run main.sw` yet.
+Subcommand aliases include `swarna run main.sw`, `swarna check main.sw`, and
+`swarna fmt main.sw`. `swarna fmt` rewrites files in place; `swarna fmt --check`
+reports files that would change and exits with status 1; `swarna fmt -` reads
+stdin and writes the formatted source to stdout.
 
 ## 13. Compatibility baseline
 
@@ -497,8 +500,8 @@ without an ADR:
 
 Not implemented: literal, nested, and guarded match patterns; traits, packages,
 module aliases, re-exports, qualified access, optional types, sets, tuples,
-`Result`, bytecode verifier, formatter, linter, debugger, module-aware LSP
-support, and custom garbage collection. Modules are flat sibling files and do
+`Result`, bytecode verifier, linter, debugger, LSP document formatting and
+rename, and custom garbage collection. Modules are flat sibling files and do
 not support subdirectories.
 
 This document intentionally does not describe those proposed features. See

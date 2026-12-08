@@ -29,7 +29,18 @@ Useful commands while learning:
 | `swarna run file.sw` | Run a program on the interpreter. |
 | `swarna vm file.sw` | Run the same program on the bytecode VM. |
 | `swarna check file.sw` | Parse and type-check without running. |
+| `swarna fmt file.sw` | Format the file in place. |
 | `swarna repl` | Interactive session; bindings persist between lines. |
+
+Format a file in place, or check whether it is already formatted:
+
+```bash
+swarna fmt hello.sw
+swarna fmt --check hello.sw
+```
+
+The formatter keeps comments and line breaks, normalizes indentation and
+token spacing, and never runs the program.
 
 ## 2. Bindings and types
 

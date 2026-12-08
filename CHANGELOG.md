@@ -11,6 +11,10 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `SHA256SUMS` is generated for every release asset.
 - Completion offers the public names an open file imports from sibling
   modules, including names pulled in by `from module import *`.
+- `swarna fmt FILE...` formats source in place, `--check` reports files that
+  would change, and `-` reads stdin and writes stdout. The formatter normalizes
+  indentation, spacing, blank lines, and the final newline while preserving
+  comments and line breaks.
 
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the

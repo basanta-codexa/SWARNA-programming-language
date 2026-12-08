@@ -1,6 +1,8 @@
 import contextlib
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from compiler.diagnostics import SwarnaSemanticError
@@ -903,6 +905,99 @@ class TestModuleCLI(unittest.TestCase):
             code = main(["repl"])
         self.assertEqual(code, 0)
         self.assertIn("Imports are not supported in the REPL yet", stderr.getvalue())
+
+
+class TestFormatCommand(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+
+    def tearDown(self):
+        self._temporary.cleanup()
+
+    def write(self, name, text, encoding="utf-8"):
+        path = self.root / name
+        path.write_text(text, encoding=encoding)
+        return path
+
+    def test_formats_a_file_in_place(self):
+        path = self.write(
+            "messy.sw", "fn main(){\nlet x=1+2\nprint( x )\n}\n"
+        )
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code = main(["fmt", str(path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            path.read_text(encoding="utf-8"),
+            "fn main() {\n    let x = 1 + 2\n    print(x)\n}\n",
+        )
+
+    def test_check_reports_without_writing(self):
+        original = "let x=1\n"
+        path = self.write("check.sw", original)
+        stdout = io.StringIO()
+        with (
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code = main(["fmt", "--check", str(path)])
+        self.assertEqual(code, 1)
+        self.assertIn("would reformat", stdout.getvalue())
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["fmt", str(path)]), 0)
+            self.assertEqual(main(["fmt", "--check", str(path)]), 0)
+
+    def test_stdin_is_formatted_to_stdout(self):
+        stdout = io.StringIO()
+        with (
+            patch("sys.stdin", io.StringIO("let x=1+2\n")),
+            contextlib.redirect_stdout(stdout),
+        ):
+            code = main(["fmt", "-"])
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "let x = 1 + 2\n")
+
+    def test_syntax_error_leaves_the_file_unchanged(self):
+        original = "let x 1\n"
+        path = self.write("broken.sw", original)
+        stderr = io.StringIO()
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = main(["fmt", str(path)])
+        self.assertEqual(code, 1)
+        self.assertIn("Expected '='", stderr.getvalue())
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_utf8_bom_is_accepted(self):
+        path = self.write("bom.sw", "let x=1\n", encoding="utf-8-sig")
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code = main(["fmt", str(path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            path.read_text(encoding="utf-8"), "let x = 1\n"
+        )
+
+    def test_multiple_files_are_formatted(self):
+        first = self.write("first.sw", "let a=1\n")
+        second = self.write("second.sw", "let b=2\n")
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code = main(["fmt", str(first), str(second)])
+        self.assertEqual(code, 0)
+        self.assertEqual(first.read_text(encoding="utf-8"), "let a = 1\n")
+        self.assertEqual(second.read_text(encoding="utf-8"), "let b = 2\n")
 
 
 if __name__ == "__main__":

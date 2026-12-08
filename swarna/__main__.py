@@ -236,15 +236,81 @@ def run_vm_source(
     return "\n".join(format_value(value) for value in target_vm.output[output_start:])
 
 
+def _format_command(arguments: list[str]) -> int:
+    from compiler.formatter import format_source
+
+    parser = argparse.ArgumentParser(
+        prog="swarna fmt",
+        description="Format SWARNA source files in place.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Report files that would change, and exit with status 1",
+    )
+    parser.add_argument(
+        "paths",
+        nargs="+",
+        metavar="FILE",
+        help="Source files to format, or - to read stdin and write stdout",
+    )
+    args = parser.parse_args(arguments)
+
+    status = 0
+    changed = False
+    for raw_path in args.paths:
+        if raw_path == "-":
+            source = sys.stdin.read()
+            source_name = None
+            base_dir = None
+        else:
+            path = Path(raw_path)
+            try:
+                source = path.read_text(encoding="utf-8-sig")
+            except OSError as error:
+                print(f"error: {raw_path}: {error}", file=sys.stderr)
+                status = 1
+                continue
+            source_name = str(path)
+            base_dir = path.parent
+
+        try:
+            formatted = format_source(
+                source, source_name=source_name, base_dir=base_dir
+            )
+        except DiagnosticError as error:
+            print(render_diagnostic(source, error), file=sys.stderr)
+            status = 1
+            continue
+
+        if args.check:
+            if formatted != source:
+                changed = True
+                print(f"would reformat {raw_path}")
+            continue
+        if raw_path == "-":
+            sys.stdout.write(formatted)
+        elif formatted != source:
+            path.write_text(formatted, encoding="utf-8")
+
+    if status:
+        return status
+    return 1 if args.check and changed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    arguments = _expand_aliases(list(sys.argv[1:] if argv is None else argv))
+    raw_arguments = list(sys.argv[1:] if argv is None else argv)
+    if raw_arguments and raw_arguments[0] in ("fmt", "format"):
+        return _format_command(raw_arguments[1:])
+    arguments = _expand_aliases(raw_arguments)
     parser = argparse.ArgumentParser(
         prog="swarna",
         description="SWARNA language toolchain",
         epilog=(
             "Subcommand aliases: run, check, repl, lex, parse, bytecode, vm, "
             "version, help. For example, `swarna run main.sw` is the same as "
-            "`swarna --run main.sw`."
+            "`swarna --run main.sw`. Use `swarna fmt FILE...` to format source "
+            "files."
         ),
     )
     parser.add_argument(
