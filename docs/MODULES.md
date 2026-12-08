@@ -117,5 +117,6 @@ error: Circular import: a -> b -> a
 - There are no aliases, selective re-exports, package manifests, lockfiles, or
   remote registries.
 - Qualified access and module values are future work.
-- The language server does not resolve modules yet; editors report an
-  unsupported statement for an import until that integration lands.
+- The language server resolves sibling imports for diagnostics and publishes
+  each error against the file that owns it. Completion and document symbols
+  still describe only the open file.

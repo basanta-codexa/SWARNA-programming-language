@@ -1,5 +1,7 @@
 import io
+import tempfile
 import unittest
+from pathlib import Path
 
 from compiler.diagnostics import SourceSpan
 from swarna_lsp.server import (
@@ -23,12 +25,16 @@ def initialize(message_id=1):
 
 
 def open_document(text):
+    return open_document_at(URI, text)
+
+
+def open_document_at(uri, text):
     return {
         "jsonrpc": "2.0",
         "method": "textDocument/didOpen",
         "params": {
             "textDocument": {
-                "uri": URI,
+                "uri": uri,
                 "languageId": "swarna",
                 "version": 1,
                 "text": text,
@@ -78,6 +84,16 @@ def diagnostics_from(replies):
         for reply in replies
         if reply.get("method") == "textDocument/publishDiagnostics"
     ]
+    return published
+
+
+def diagnostics_by_uri(replies):
+    """Map each published URI to its most recent diagnostics list."""
+
+    published = {}
+    for reply in replies:
+        if reply.get("method") == "textDocument/publishDiagnostics":
+            published[reply["params"]["uri"]] = reply["params"]["diagnostics"]
     return published
 
 
@@ -241,6 +257,91 @@ class TestDiagnostics(unittest.TestCase):
             ]
         )
         self.assertEqual(len(diagnostics_from(replies)), 2)
+
+
+class TestModuleDiagnostics(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+
+    def tearDown(self):
+        self._temporary.cleanup()
+
+    def write(self, name, source):
+        path = self.root / name
+        path.write_text(source, encoding="utf-8")
+        return path
+
+    def exchange_open(self, path, text):
+        return exchange(
+            [
+                initialize(),
+                open_document_at(path.as_uri(), text),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+
+    def test_imports_are_checked_without_unsupported_statement(self):
+        math = self.write(
+            "math.sw", "pub fn square(x: Int) -> Int { x * x }\n"
+        )
+        main = self.write(
+            "main.sw",
+            "from math import square\nprint(square(3))\n",
+        )
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        self.assertEqual(published[main.as_uri()], [])
+        self.assertEqual(published[math.as_uri()], [])
+
+    def test_error_in_imported_module_is_published_for_that_file(self):
+        math = self.write(
+            "math.sw", 'pub fn square(x: Int) -> Int { x + "a" }\n'
+        )
+        main = self.write(
+            "main.sw",
+            "from math import square\nprint(square(3))\n",
+        )
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        self.assertEqual(published[main.as_uri()], [])
+        diagnostics = published[math.as_uri()]
+        self.assertEqual(len(diagnostics), 1)
+        self.assertEqual(diagnostics[0]["code"], "E0202")
+        self.assertIn("hint:", diagnostics[0]["message"])
+
+    def test_syntax_error_in_imported_module_is_published_for_that_file(self):
+        math = self.write("math.sw", "pub fn square(x: Int) -> Int {\n")
+        main = self.write(
+            "main.sw",
+            "from math import square\nprint(square(3))\n",
+        )
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        diagnostics = published[math.as_uri()]
+        self.assertEqual(len(diagnostics), 1)
+        self.assertTrue(diagnostics[0]["code"].startswith("E"))
+
+    def test_missing_module_is_reported_at_the_import(self):
+        main = self.write(
+            "main.sw",
+            "from missing import value\nprint(value)\n",
+        )
+        _, replies = self.exchange_open(
+            main, main.read_text(encoding="utf-8")
+        )
+        published = diagnostics_by_uri(replies)
+        diagnostics = published[main.as_uri()]
+        self.assertEqual(len(diagnostics), 1)
+        self.assertIn("was not found", diagnostics[0]["message"])
+        self.assertEqual(diagnostics[0]["range"]["start"]["line"], 0)
 
 
 class TestSymbolsAndCompletion(unittest.TestCase):

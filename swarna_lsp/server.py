@@ -19,9 +19,13 @@ implementation simple and correct.
 from __future__ import annotations
 
 import json
+import os
+import re
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, BinaryIO
+from urllib.parse import unquote, urlparse
 
 from compiler.ast.nodes import (
     EnumDeclaration,
@@ -33,6 +37,7 @@ from compiler.ast.nodes import (
 )
 from compiler.diagnostics import DiagnosticCode, DiagnosticError, SourceSpan
 from compiler.lexer.lexer import Lexer
+from compiler.modules.resolver import ResolvedProgram, resolve_source
 from compiler.parser.parser import Parser
 from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
 from swarna import __version__
@@ -166,6 +171,25 @@ def _zero_range() -> dict[str, Any]:
     }
 
 
+def _path_for_uri(uri: str) -> Path | None:
+    """Return the filesystem path for a ``file:`` URI, or ``None``."""
+
+    parsed = urlparse(uri)
+    if parsed.scheme != "file":
+        return None
+    raw = unquote(parsed.path)
+    if os.name == "nt" and re.match(r"^/[A-Za-z]:", raw):
+        raw = raw[1:]
+    path = Path(raw)
+    if not path.name:
+        return None
+    return path
+
+
+def _uri_for_path(path: str | Path) -> str:
+    return Path(path).resolve().as_uri()
+
+
 @dataclass
 class Document:
     text: str = ""
@@ -223,13 +247,13 @@ class LanguageServer:
             document = params.get("textDocument") or {}
             uri = str(document.get("uri", ""))
             if uri in self.documents:
-                return [self._publish(uri, self.documents[uri].text)]
+                return self._publish(uri, self.documents[uri].text)
             return []
         if method == "textDocument/didClose":
             document = params.get("textDocument") or {}
             uri = str(document.get("uri", ""))
             self.documents.pop(uri, None)
-            return [self._publish(uri, "")]
+            return self._publish(uri, "")
 
         if method == "textDocument/completion":
             return [
@@ -300,31 +324,94 @@ class LanguageServer:
         if not uri:
             return []
         self.documents[uri] = Document(text=text, version=version)
-        return [self._publish(uri, text)]
+        return self._publish(uri, text)
 
-    def _publish(self, uri: str, text: str) -> dict[str, Any]:
-        return {
-            "jsonrpc": JSONRPC_VERSION,
-            "method": "textDocument/publishDiagnostics",
-            "params": {"uri": uri, "diagnostics": self._diagnostics(text)},
-        }
+    def _publish(self, uri: str, text: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "jsonrpc": JSONRPC_VERSION,
+                "method": "textDocument/publishDiagnostics",
+                "params": {"uri": target, "diagnostics": diagnostics},
+            }
+            for target, diagnostics in self._diagnostics(uri, text).items()
+        ]
 
-    def _diagnostics(self, text: str) -> list[dict[str, Any]]:
+    def _diagnostics(
+        self, uri: str, text: str
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Check the document and any imported modules, keyed by URI."""
+
+        path = _path_for_uri(uri)
+        resolved: ResolvedProgram | None = None
         try:
-            program = Parser(Lexer(text)).parse_program()
-            TypeChecker().check(program)
+            if path is None:
+                program = Parser(Lexer(text)).parse_program()
+                TypeChecker().check(program)
+                return {uri: []}
+            resolved = resolve_source(
+                text,
+                source_name=str(path),
+                base_dir=path.parent,
+                entry_name=path.stem,
+            )
+            targets = self._module_targets(uri, resolved)
+            try:
+                TypeChecker().check(resolved.program)
+            except DiagnosticError as error:
+                resolved.attach_source(error)
+                raise
         except DiagnosticError as error:
-            return [self._diagnostic(text, error)]
-        except Exception as error:  # keep the server alive on unexpected input
-            return [
-                {
-                    "range": _zero_range(),
-                    "severity": 1,
-                    "source": "swarna",
-                    "message": f"Internal error: {type(error).__name__}: {error}",
-                }
+            owner = error.source_name
+            if owner is None and error.span is not None:
+                owner = error.span.source_name
+            owner_uri = uri
+            if owner is not None and resolved is not None:
+                owner_uri = self._owner_uri(uri, resolved, owner)
+            elif owner is not None and path is not None and owner != str(path):
+                owner_uri = _uri_for_path(owner)
+            result: dict[str, list[dict[str, Any]]] = {}
+            if resolved is not None:
+                result.update({target: [] for target in targets})
+            result.setdefault(uri, [])
+            result[owner_uri] = [
+                self._diagnostic(error.source or text, error)
             ]
-        return []
+            return result
+        except Exception as error:  # keep the server alive on unexpected input
+            return {
+                uri: [
+                    {
+                        "range": _zero_range(),
+                        "severity": 1,
+                        "source": "swarna",
+                        "message": f"Internal error: {type(error).__name__}: {error}",
+                    }
+                ]
+            }
+        return {target: [] for target in targets}
+
+    @staticmethod
+    def _module_targets(uri: str, resolved: ResolvedProgram) -> set[str]:
+        targets = {uri}
+        for name in resolved.sources:
+            if name == resolved.entry_source_name:
+                continue
+            try:
+                targets.add(_uri_for_path(name))
+            except ValueError:
+                continue
+        return targets
+
+    @staticmethod
+    def _owner_uri(
+        uri: str, resolved: ResolvedProgram, owner: str
+    ) -> str:
+        if owner == resolved.entry_source_name:
+            return uri
+        try:
+            return _uri_for_path(owner)
+        except ValueError:
+            return uri
 
     @staticmethod
     def _diagnostic(text: str, error: DiagnosticError) -> dict[str, Any]:

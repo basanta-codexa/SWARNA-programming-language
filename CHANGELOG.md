@@ -26,6 +26,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - An `examples/report` program that reads CSV, summarizes rows in a module, and
   writes a JSON report.
 - The modules and report examples are covered by interpreter/VM tests.
+- The language server resolves sibling imports for diagnostics and publishes
+  each error against the file that owns it.
 
 ### Changed
 - Built-in names are registered once; new built-ins cannot drift between the

@@ -179,7 +179,8 @@ tradeoffs.
 - No type aliases, string interpolation, or concurrency.
 - Modules are flat sibling files. Subdirectories, packages, aliases,
   re-exports, and qualified access such as `math.square(3)` are not supported.
-  The REPL and language server do not resolve imports yet.
+  The REPL does not resolve imports yet. The language server resolves sibling
+  imports for diagnostics.
 - Generics are monomorphized and inferred from argument types. Traits, generic
   constraints, generic methods, and generic function values are not
   implemented.

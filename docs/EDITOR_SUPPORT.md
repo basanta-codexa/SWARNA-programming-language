@@ -20,7 +20,7 @@ It speaks JSON-RPC 2.0 over stdio with the standard `Content-Length` framing.
 
 | Feature | Method | Notes |
 | --- | --- | --- |
-| Diagnostics | `textDocument/publishDiagnostics` | Runs the real parser and type checker on open, change, and save. |
+| Diagnostics | `textDocument/publishDiagnostics` | Runs the real resolver, parser, and type checker on open, change, and save. File URIs resolve sibling imports and publish diagnostics for the file that owns each error. |
 | Document symbols | `textDocument/documentSymbol` | Top-level structs, enums, functions, impl blocks, and bindings; methods appear as impl children. |
 | Completion | `textDocument/completion` | Keywords, built-in types, and built-in functions. |
 
@@ -43,6 +43,8 @@ when strings contain emoji or other non-BMP characters.
 
 - The checker reports the first error and stops, so a file shows one diagnostic
   at a time until it is fixed. Reporting multiple errors needs a checker change.
+- Completion and document symbols still describe the open file; names from
+  imported modules are not offered yet.
 - No rename, formatting, hover, or code actions yet.
 - Full sync only; incremental sync is a later optimization.
 
