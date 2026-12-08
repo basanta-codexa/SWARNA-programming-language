@@ -1,3 +1,4 @@
+import os
 import re
 import tempfile
 import unittest
@@ -28,14 +29,19 @@ def run_tutorial_snippets() -> list[str]:
             if name is not None:
                 (root / name).write_text(source, encoding="utf-8")
         output = []
-        for name, source in snippets:
-            output.append(
-                run_source(
-                    source,
-                    source_name=str(root / name) if name else None,
-                    base_dir=root,
+        previous = os.getcwd()
+        os.chdir(root)
+        try:
+            for name, source in snippets:
+                output.append(
+                    run_source(
+                        source,
+                        source_name=str(root / name) if name else None,
+                        base_dir=root,
+                    )
                 )
-            )
+        finally:
+            os.chdir(previous)
     return output
 
 

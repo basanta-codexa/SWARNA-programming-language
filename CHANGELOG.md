@@ -10,6 +10,29 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ### Added
 - `SHA256SUMS` is generated for every release asset.
 
+## [0.7.0] - 2026-12-08
+
+### Added
+- A shared built-in registry (`compiler/builtins.py`) and runtime dispatch
+  (`runtime/builtins.py`) used through a new `Op.BUILTIN` instruction, so new
+  standard-library functions run the same code in the interpreter and the VM.
+- Text helpers: `trim`, `replace`, `starts_with`, `ends_with`, `find`, and
+  `join`.
+- Math helpers: `sqrt`, `floor`, `ceil`, and `round`.
+- File helpers: `write_file`, `append_file`, and `exists`.
+- A built-in `Json` enum with `Null`, `Bool`, `Number`, `Text`, `Array`, and
+  `Object` variants, plus `parse_json` and `to_json` conversion functions.
+- ADR 0013 documents the JSON representation and its tradeoffs.
+- An `examples/report` program that reads CSV, summarizes rows in a module, and
+  writes a JSON report.
+- The modules and report examples are covered by interpreter/VM tests.
+
+### Changed
+- Built-in names are registered once; new built-ins cannot drift between the
+  checker, code generator, interpreter, and VM.
+- `Json` is a reserved type name.
+- The tutorial, README, changelog, and version now describe 0.7.0.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

@@ -252,7 +252,55 @@ Imports go at the top of the file, before any other statement. Dependencies run
 first, and each module runs once per program. See [Source modules](MODULES.md)
 for visibility, wildcard imports, cycle errors, and current limits.
 
-## 11. Editor support
+## 11. Standard library and JSON
+
+Built-ins cover common text, number, and file work without imports:
+
+```swarna
+print(trim("  padded  "))
+print(replace("a-b-c", "-", ", "))
+print(starts_with("report.csv", "report"))
+print(find("report.csv", "."))
+print(join(["Ada", "Grace"], " and "))
+
+print(sqrt(81.0))
+print(floor(3.9), ceil(3.1), round(2.5))
+
+write_file("notes.txt", "first\n")
+append_file("notes.txt", "second\n")
+print(exists("notes.txt"))
+print(trim(read_file("notes.txt")))
+```
+
+JSON is represented by the built-in `Json` enum:
+
+```text
+Json.Null
+Json.Bool(Bool)
+Json.Number(Float)
+Json.Text(String)
+Json.Array(List[Json])
+Json.Object(Map[String, Json])
+```
+
+`parse_json` turns text into that tree, and `to_json` turns the tree back into
+compact JSON text:
+
+```swarna
+let document = parse_json("{\"name\": \"Ada\", \"scores\": [92, 85]}")
+
+match document {
+    Object(fields) => print(to_json(fields["name"])),
+    _ => print("not an object")
+}
+```
+
+Numbers become `Json.Number(Float)`, so `92` round-trips as `92.0`. Use
+`floor`, `ceil`, or `round` when you need an `Int`. See
+[ADR 0013](decisions/0013-json-representation.md) for why JSON uses an enum
+instead of a dynamically typed map.
+
+## 12. Editor support
 
 The VS Code extension highlights `.sw` files and runs the SWARNA language
 server for live diagnostics, document symbols, and completion. See
@@ -264,6 +312,8 @@ server for live diagnostics, document symbols, and completion. See
 - `examples/generics_tour.sw` — generic functions and structs.
 - `examples/team_averages.sw` — reading a CSV file and computing averages.
 - `examples/modules/main.sw` — importing functions and structs from another file.
+- `examples/report/main.sw` — reading CSV, summarizing data with a module, and
+  writing JSON.
 - The [language feature list](../README.md#language-features) and
   [known limitations](../README.md#known-limitations).
 
@@ -272,4 +322,5 @@ swarna run examples/language_tour.sw
 swarna run examples/generics_tour.sw
 swarna run examples/team_averages.sw
 swarna run examples/modules/main.sw
+swarna run examples/report/main.sw
 ```

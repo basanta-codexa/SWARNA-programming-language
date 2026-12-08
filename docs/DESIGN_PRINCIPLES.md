@@ -276,7 +276,7 @@ The rules for the current subset:
 - An annotated return type is checked against the body. An unannotated return type is inferred to a fixed point before call sites are checked, so forward and mutual references see the inferred type rather than `Unknown`.
 - Calls check the argument count and each annotated parameter type. A type error points at the argument that does not match.
 - A function body runs in a local scope copied from the top-level bindings. Local bindings do not leak, and assignment to a top-level name changes the local copy, not the global.
-- Function names and variable names must not conflict. Built-in names — including `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, and `sum` — are reserved: they cannot be used for functions, variables, or parameters.
+- Function names and variable names must not conflict. Built-in names - including `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, `sum`, `trim`, `replace`, `starts_with`, `ends_with`, `find`, `join`, `sqrt`, `floor`, `ceil`, `round`, `write_file`, `append_file`, `exists`, `parse_json`, and `to_json` - are reserved: they cannot be used for functions, variables, or parameters.
 - `print` accepts any type, including lists and maps.
 
 The checker runs before execution in `--run` and before code generation in `--emit-bytecode`. `--parse` and `--lex` do not run it. In the executing REPL, the checker is seeded from the interpreter's current bindings and function signatures, so types and inferred function returns persist between lines without a second symbol table.

@@ -8,7 +8,7 @@ The implementation is written in Python and provides two execution backends, a
 tree-walking interpreter and a bytecode virtual machine. Both use the same
 lexer, parser, type checker, runtime values, and diagnostics.
 
-> **Status:** 0.6.0. SWARNA is under active development and is intended for
+> **Status:** 0.7.0. SWARNA is under active development and is intended for
 > small programs, experiments, and learning. See
 > [Known limitations](#known-limitations) before relying on it for important
 > work.
@@ -140,6 +140,7 @@ swarna run examples/language_tour.sw   # control flow, collections, errors
 swarna run examples/generics_tour.sw   # generic functions and structs
 swarna run examples/team_averages.sw   # reading CSV data
 swarna run examples/modules/main.sw    # importing from another file
+swarna run examples/report/main.sw     # CSV to a JSON report across modules
 ```
 
 ## Language features
@@ -160,7 +161,12 @@ swarna run examples/modules/main.sw    # importing from another file
 - **Errors:** `throw "message"` and `try { ... } catch e { ... }`, plus
   compile-time diagnostics with source spans, hints, and stable codes.
 - **Collections and data:** list and map literals, indexing, slicing, string
-  operations, `read_file`, and typed CSV input through `read_csv`.
+  operations, `read_file`, typed CSV input through `read_csv`, and JSON through
+  `parse_json` and `to_json`.
+- **Standard library built-ins:** text helpers such as `trim`, `replace`,
+  `starts_with`, `ends_with`, `find`, and `join`; math helpers such as `sqrt`,
+  `floor`, `ceil`, and `round`; and file helpers such as `write_file`,
+  `append_file`, and `exists`.
 - **Tooling:** interpreter and VM execution, REPL, type-check-only runs, a
   language server, and a VS Code extension.
 
@@ -185,9 +191,11 @@ tradeoffs.
   global bindings. Unannotated parameter or return types may be treated as
   `Unknown` at some call sites; add annotations where call-site precision is
   required.
-- File I/O is limited to `read_file` and `read_csv`. There is no formatter,
-  debugger, package manager, or standard library beyond the documented
-  built-ins.
+- File I/O is limited to `read_file`, `read_csv`, `write_file`,
+  `append_file`, and `exists`. There is no directory API, formatter, debugger,
+  package manager, or user-installable standard library.
+- JSON is represented by the built-in `Json` enum. There is no schema-driven
+  decoder, and parsed numbers are `Float` values.
 
 ## Development
 

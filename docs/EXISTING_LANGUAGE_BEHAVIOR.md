@@ -383,6 +383,22 @@ Current built-ins:
 | `append(xs, value)` | Mutates a `let` list; returns `Unit` |
 | `first(xs)` / `last(xs)` | Return first/last element; empty list is runtime error |
 | `sum(xs)` | Sums `List[Int]` or `List[Float]` |
+| `trim(text)` | Removes leading and trailing whitespace |
+| `replace(text, old, new)` | Replaces every occurrence of `old` |
+| `starts_with(text, prefix)` / `ends_with(text, suffix)` | Return `Bool` |
+| `find(text, needle)` | Returns the first index, or `-1` |
+| `join(values, separator)` | Joins `List[String]` with a separator |
+| `sqrt(number)` | Square root as `Float`; negative values are runtime errors |
+| `floor(number)` / `ceil(number)` / `round(number)` | Convert a number to `Int` |
+| `write_file(path, text)` | Writes UTF-8 text, replacing the file |
+| `append_file(path, text)` | Appends UTF-8 text, creating the file if needed |
+| `exists(path)` | Returns whether a file or directory exists |
+| `parse_json(text)` | Parses JSON into the built-in `Json` enum |
+| `to_json(value)` | Serializes a `Json` value to compact JSON text |
+
+The built-in `Json` enum has `Null`, `Bool(Bool)`, `Number(Float)`,
+`Text(String)`, `Array(List[Json])`, and `Object(Map[String, Json])` variants.
+Parsed numbers become `Float`. `Json` is a reserved type name.
 
 All built-in names are reserved and cannot be used for user functions,
 variables, or parameters.
