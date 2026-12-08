@@ -49,7 +49,7 @@ from compiler.ast.nodes import (
     WhileStatement,
     WildcardPattern,
 )
-from compiler.builtins import BUILTIN_NAMES, SHARED_BUILTINS
+from compiler.builtins import BUILTIN_ENUM_NAMES, BUILTIN_NAMES, JSON_ENUM_NAME, SHARED_BUILTINS
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError, display_name
 from runtime.values import UNIT, FunctionValue, format_literal
@@ -290,7 +290,18 @@ class TypeChecker:
         self.generic_call_targets: dict[int, str] = {}
         self.structs: dict[str, dict[str, Type]] = {}
         self.struct_type_parameters: dict[str, tuple[str, ...]] = {}
-        self.enums: dict[str, dict[str, Type | None]] = {}
+        self.enums: dict[str, dict[str, Type | None]] = {
+            JSON_ENUM_NAME: {
+                "Null": None,
+                "Bool": Type.BOOL,
+                "Number": Type.FLOAT,
+                "Text": Type.STRING,
+                "Array": Type.list_of(Type(JSON_ENUM_NAME)),
+                "Object": Type(
+                    "Map", (Type.STRING, Type(JSON_ENUM_NAME))
+                ),
+            }
+        }
         self.block_depth = 0
 
     def check(self, program: Program) -> None:
@@ -342,6 +353,12 @@ class TypeChecker:
             if not isinstance(stmt, EnumDeclaration):
                 continue
             name = stmt.name.name
+            if name in BUILTIN_ENUM_NAMES:
+                self._error(
+                    f"Type name '{name}' is reserved",
+                    stmt.name.span,
+                    "Use a different enum name; this one is built in.",
+                )
             if name == "Function":
                 self._error(
                     "'Function' is a reserved type name",
@@ -385,6 +402,12 @@ class TypeChecker:
         ]
         for stmt in declarations:
             name = stmt.name.name
+            if name in BUILTIN_ENUM_NAMES:
+                self._error(
+                    f"Type name '{name}' is reserved",
+                    stmt.name.span,
+                    "Use a different struct name; this one is built in.",
+                )
             if name == "Function":
                 self._error(
                     "'Function' is a reserved type name",
@@ -1274,6 +1297,23 @@ class TypeChecker:
                     category="type-mismatch",
                 )
             return Type.FLOAT if name == "sqrt" else Type.INT
+        if name == "parse_json":
+            self._require_builtin_string(name, expr, types, 0)
+            return Type(JSON_ENUM_NAME)
+        if name == "to_json":
+            argument_type = types[0]
+            if (
+                argument_type is not Type.UNKNOWN
+                and argument_type.name != JSON_ENUM_NAME
+            ):
+                self._error(
+                    f"Function 'to_json' expects a Json value, "
+                    f"got {argument_type.label}",
+                    expr.arguments[0].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            return Type.STRING
 
         self._error(
             f"Unsupported built-in '{name}'",

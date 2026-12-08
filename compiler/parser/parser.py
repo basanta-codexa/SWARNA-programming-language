@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, ImportStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from compiler.builtins import BUILTIN_ENUM_NAMES
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import TokenType
@@ -28,7 +29,7 @@ class Parser:
         self.lexer = lexer
         self.current = self.lexer.next_token()
         self.struct_names: set[str] = set(struct_names or ())
-        self.enum_names: set[str] = set(enum_names or ())
+        self.enum_names: set[str] = set(enum_names or ()) | set(BUILTIN_ENUM_NAMES)
 
     def _save(self):
         return (

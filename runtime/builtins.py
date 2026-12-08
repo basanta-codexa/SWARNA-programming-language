@@ -14,6 +14,7 @@ from typing import Any
 from compiler.builtins import SHARED_BUILTINS
 from compiler.diagnostics import SourceSpan, SwarnaRuntimeError, SwarnaTypeError
 from runtime.files import append_text_file, path_exists, write_text_file
+from runtime.json_support import parse_json_text, to_json_text
 from runtime.values import UNIT, Value, value_type_name
 
 
@@ -172,6 +173,12 @@ def call_builtin(
     if name in ("floor", "ceil", "round"):
         value = _expect_number(name, arguments, 0, span)
         return _finite_result(name, value, span)
+
+    if name == "parse_json":
+        return parse_json_text(_expect_string(name, arguments, 0, span), span)
+
+    if name == "to_json":
+        return to_json_text(arguments[0], span)
 
     raise SwarnaRuntimeError(
         f"Unknown built-in '{name}'",

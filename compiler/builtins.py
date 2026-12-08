@@ -79,7 +79,17 @@ SHARED_BUILTINS: dict[str, BuiltinSignature] = {
     "round": BuiltinSignature(
         "round", 1, hint="Pass one Int or Float.",
     ),
+    "parse_json": BuiltinSignature(
+        "parse_json", 1, hint="Pass JSON text as a String.",
+    ),
+    "to_json": BuiltinSignature(
+        "to_json", 1, hint="Pass a Json value.",
+    ),
 }
+
+
+JSON_ENUM_NAME = "Json"
+BUILTIN_ENUM_NAMES = frozenset({JSON_ENUM_NAME})
 
 
 SPECIAL_BUILTIN_NAMES = frozenset(
