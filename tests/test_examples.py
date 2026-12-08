@@ -18,6 +18,8 @@ EXAMPLE = ROOT / "examples" / "team_averages.sw"
 TOUR = ROOT / "examples" / "language_tour.sw"
 GENERICS = ROOT / "examples" / "generics_tour.sw"
 MODULES = ROOT / "examples" / "modules" / "main.sw"
+REPORT = ROOT / "examples" / "report" / "main.sw"
+REPORT_OUTPUT = ROOT / "examples" / "report" / "report.json"
 
 
 class TestExamples(unittest.TestCase):
@@ -157,3 +159,64 @@ class TestExamples(unittest.TestCase):
         ]
         self.assertEqual(interpreter_output, expected)
         self.assertEqual(vm_output, expected)
+
+    def test_report_example_writes_the_same_json_in_both_engines(self):
+        expected = (
+            '{"row_count":5.0,"teams":['
+            '{"team":"Blue","total":220.0,"count":2.0,"average":110.0},'
+            '{"team":"Red","total":150.0,"count":2.0,"average":75.0},'
+            '{"team":"Green","total":50.0,"count":1.0,"average":50.0}'
+            "]}"
+        )
+
+        def run_both():
+            resolved = resolve_source(
+                REPORT.read_text(encoding="utf-8"),
+                source_name=str(REPORT),
+                base_dir=REPORT.parent,
+                entry_name=REPORT.stem,
+            )
+            checker = TypeChecker()
+            checker.check(resolved.program)
+            interpreter = Interpreter()
+            interpreter.eval(
+                resolved.program,
+                checker.expression_types,
+                checker.generic_instantiations,
+            )
+            interpreter_output = [
+                format_value(value) for value in interpreter.output
+            ]
+            written_by_interpreter = REPORT_OUTPUT.read_text(encoding="utf-8")
+
+            REPORT_OUTPUT.unlink()
+            vm = VM()
+            vm.run(
+                Compiler(
+                    checker.expression_types,
+                    checker.generic_instantiations,
+                    checker.generic_call_targets,
+                ).compile(resolved.program)
+            )
+            vm_output = [format_value(value) for value in vm.output]
+            written_by_vm = REPORT_OUTPUT.read_text(encoding="utf-8")
+            return (
+                interpreter_output,
+                vm_output,
+                written_by_interpreter,
+                written_by_vm,
+            )
+
+        try:
+            (
+                interpreter_output,
+                vm_output,
+                written_by_interpreter,
+                written_by_vm,
+            ) = self._in_repo(run_both)
+            self.assertEqual(interpreter_output, [expected])
+            self.assertEqual(vm_output, [expected])
+            self.assertEqual(written_by_interpreter, expected)
+            self.assertEqual(written_by_vm, expected)
+        finally:
+            REPORT_OUTPUT.unlink(missing_ok=True)

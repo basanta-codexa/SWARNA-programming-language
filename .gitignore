@@ -31,3 +31,6 @@ Thumbs.db
 htmlcov/
 .mypy_cache/
 .ruff_cache/
+
+# Generated example output
+examples/report/report.json
