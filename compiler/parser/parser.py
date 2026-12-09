@@ -65,10 +65,20 @@ class Parser:
     def parse_program(self) -> Program:
         program_span = self.current.span
         statements: list[Statement] = []
-        while self.current.type != TokenType.EOF:
-            statements.append(self.parse_statement())
-            while self.current.type == TokenType.SEMICOLON:
-                self._advance()
+        try:
+            while self.current.type != TokenType.EOF:
+                statements.append(self.parse_statement())
+                while self.current.type == TokenType.SEMICOLON:
+                    self._advance()
+        except RecursionError:
+            raise SwarnaSyntaxError(
+                "Program is nested too deeply to parse",
+                self.current.span,
+                hint=(
+                    "Simplify deeply nested expressions, blocks, or types. "
+                    "Splitting the program into functions or named values also helps."
+                ),
+            ) from None
         return Program(statements=statements, span=program_span)
 
     def parse_statement(self) -> Statement:

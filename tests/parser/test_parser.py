@@ -920,6 +920,13 @@ class TestParser(unittest.TestCase):
         self.assertIsInstance(stmt.value, VariantConstruction)
         self.assertEqual(stmt.value.enum_name.name, "Status")
 
+    def test_deeply_nested_source_is_a_syntax_error(self):
+        source = "let x = " + "(" * 3000 + "1" + ")" * 3000 + "\n"
+        with self.assertRaisesRegex(
+            SwarnaSyntaxError, "nested too deeply"
+        ):
+            Parser(Lexer(source)).parse_program()
+
 
 if __name__ == "__main__":
     unittest.main()

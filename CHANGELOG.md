@@ -26,6 +26,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Language server diagnostics for imported modules now stay attached to the
   path the editor opened, including workspaces that use symlinks, junctions,
   or short paths.
+- Deeply nested source now reports a syntax error instead of a Python
+  `RecursionError` traceback.
 
 ## [0.7.0] - 2026-12-08
 
