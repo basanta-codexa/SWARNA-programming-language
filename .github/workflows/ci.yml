@@ -47,6 +47,32 @@ jobs:
           swarna --version
           swarna --run "print(1 + 2)"
 
+  quality:
+    name: format and lint examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install package
+        run: python -m pip install -e .
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          mapfile -t files < <(find examples -name '*.sw' -type f)
+          swarna fmt --check "${files[@]}"
+
+      - name: Lint
+        shell: bash
+        run: |
+          mapfile -t files < <(find examples -name '*.sw' -type f)
+          swarna lint "${files[@]}"
+
   binary:
     name: standalone binary
     runs-on: ubuntu-latest
