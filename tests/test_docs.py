@@ -3,9 +3,12 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
+from compiler.diagnostics import DiagnosticCode
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DESIGN = (ROOT / "docs" / "DESIGN_PRINCIPLES.md").read_text(encoding="utf-8")
+ERROR_CODES = (ROOT / "docs" / "ERROR_CODES.md").read_text(encoding="utf-8")
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 IGNORED_DIRECTORIES = {
@@ -48,6 +51,13 @@ class TestDesignPrinciples(unittest.TestCase):
         for phrase in current_phrases:
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, DESIGN)
+
+
+class TestErrorCodes(unittest.TestCase):
+    def test_every_code_is_documented(self):
+        for code in DiagnosticCode:
+            with self.subTest(code=code.value):
+                self.assertIn(f"`{code.value}`", ERROR_CODES)
 
 
 def markdown_files() -> list[Path]:

@@ -32,6 +32,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `reverse` returns a new list with the elements in reverse order.
 - `swarna run/vm --max-call-depth N` sets the recursion limit for a run.
 - `docs/STDLIB.md` documents every built-in function and the `Json` enum.
+- `docs/ERROR_CODES.md` lists every stable diagnostic code; a test keeps the
+  list complete.
 
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the
