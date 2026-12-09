@@ -132,6 +132,16 @@ class TestNumberBuiltins(unittest.TestCase):
             ["9.0", "4.0", "3", "4", "2", "2"],
         )
 
+    def test_abs_keeps_int_and_float_types(self):
+        self.assert_output(
+            "print(abs(-3)) print(abs(-2.5)) print(abs(4))",
+            ["3", "2.5", "4"],
+        )
+
+    def test_abs_rejects_non_numbers(self):
+        with self.assertRaises(SwarnaSemanticError):
+            _check('print(abs("x"))')
+
     def test_math_helpers_reject_non_numbers(self):
         for source in (
             'print(sqrt("x"))',

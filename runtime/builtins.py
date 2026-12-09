@@ -153,6 +153,9 @@ def call_builtin(
             parts.append(value)
         return separator.join(parts)
 
+    if name == "abs":
+        return abs(_expect_number(name, arguments, 0, span))
+
     if name == "sqrt":
         value = _expect_number(name, arguments, 0, span)
         if value < 0:

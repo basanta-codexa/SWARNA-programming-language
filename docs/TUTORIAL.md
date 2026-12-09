@@ -287,6 +287,7 @@ print(starts_with("report.csv", "report"))
 print(find("report.csv", "."))
 print(join(["Ada", "Grace"], " and "))
 
+print(abs(-4))
 print(sqrt(81.0))
 print(floor(3.9), ceil(3.1), round(2.5))
 

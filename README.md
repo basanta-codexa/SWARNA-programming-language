@@ -168,8 +168,8 @@ swarna run examples/report/main.sw     # CSV to a JSON report across modules
   operations, `read_file`, typed CSV input through `read_csv`, and JSON through
   `parse_json` and `to_json`.
 - **Standard library built-ins:** text helpers such as `trim`, `replace`,
-  `starts_with`, `ends_with`, `find`, and `join`; math helpers such as `sqrt`,
-  `floor`, `ceil`, and `round`; and file helpers such as `write_file`,
+  `starts_with`, `ends_with`, `find`, and `join`; math helpers such as `abs`,
+  `sqrt`, `floor`, `ceil`, and `round`; and file helpers such as `write_file`,
   `append_file`, and `exists`.
 - **Tooling:** interpreter and VM execution, REPL, type-check-only runs, a
   formatter, a linter, a language server, and a VS Code extension.

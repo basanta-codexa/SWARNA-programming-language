@@ -67,6 +67,9 @@ SHARED_BUILTINS: dict[str, BuiltinSignature] = {
     "join": BuiltinSignature(
         "join", 2, hint="Pass a List[String] and a separator String.",
     ),
+    "abs": BuiltinSignature(
+        "abs", 1, hint="Pass one Int or Float.",
+    ),
     "sqrt": BuiltinSignature(
         "sqrt", 1, hint="Pass one non-negative Int or Float.",
     ),

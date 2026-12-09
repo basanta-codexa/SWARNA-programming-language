@@ -400,8 +400,8 @@ class TestFunctions(unittest.TestCase):
         self.assertIs(checker.env["x"].type, Type.INT)
 
     def test_return_type_inferred_from_if_expression(self):
-        checker = check("fn abs(x: Int) { if x < 0 { -x } else { x } }")
-        self.assertIs(checker.functions["abs"].return_type, Type.INT)
+        checker = check("fn absolute(x: Int) { if x < 0 { -x } else { x } }")
+        self.assertIs(checker.functions["absolute"].return_type, Type.INT)
 
     def test_function_body_type_error(self):
         with self.assertRaisesRegex(SwarnaSemanticError, "cannot combine Int and String"):

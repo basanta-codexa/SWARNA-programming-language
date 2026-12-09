@@ -1337,6 +1337,21 @@ class TypeChecker:
                 )
             self._require_builtin_string(name, expr, types, 1)
             return Type.STRING
+        if name == "abs":
+            argument_type = types[0]
+            if argument_type not in (Type.UNKNOWN, Type.INT, Type.FLOAT):
+                self._error(
+                    f"Function 'abs' expects an Int or Float, "
+                    f"got {argument_type.label}",
+                    expr.arguments[0].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            return (
+                argument_type
+                if argument_type in (Type.INT, Type.FLOAT)
+                else Type.UNKNOWN
+            )
         if name in ("sqrt", "floor", "ceil", "round"):
             argument_type = types[0]
             if argument_type not in (Type.UNKNOWN, Type.INT, Type.FLOAT):
