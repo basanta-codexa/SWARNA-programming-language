@@ -120,6 +120,8 @@ without installing it with `python -m swarna`.
 | `swarna bytecode file.sw` | Print compiled bytecode |
 | `swarna fmt file.sw` | Format source files in place |
 | `swarna fmt --check file.sw` | Report files that would change, exit 1 if any |
+| `swarna lint file.sw` | Report unused names and unreachable code |
+| `swarna lint --deny-warnings file.sw` | Lint, and exit 1 if any warning is found |
 | `swarna lsp` | Run the language server over stdio |
 
 Each subcommand maps to the corresponding flag, so `swarna --run file.sw` is
@@ -170,7 +172,7 @@ swarna run examples/report/main.sw     # CSV to a JSON report across modules
   `floor`, `ceil`, and `round`; and file helpers such as `write_file`,
   `append_file`, and `exists`.
 - **Tooling:** interpreter and VM execution, REPL, type-check-only runs, a
-  formatter, a language server, and a VS Code extension.
+  formatter, a linter, a language server, and a VS Code extension.
 
 The [tutorial](docs/TUTORIAL.md) covers the language in more depth, and
 [design principles](docs/DESIGN_PRINCIPLES.md) records the accepted rules and
@@ -195,11 +197,14 @@ tradeoffs.
   `Unknown` at some call sites; add annotations where call-site precision is
   required.
 - File I/O is limited to `read_file`, `read_csv`, `write_file`,
-  `append_file`, and `exists`. There is no directory API, debugger, linter, or
+  `append_file`, and `exists`. There is no directory API, debugger, or
   package manager.
 - The formatter normalizes indentation, spacing, blank lines, and the final
   newline. It preserves line breaks and comments, but does not reflow long
   lines.
+- The linter reports unused local names, unused imports, and code after a
+  statement that always exits. It does not type-check, and it treats a name
+  used anywhere in the file as used.
 - JSON is represented by the built-in `Json` enum. There is no schema-driven
   decoder, and parsed numbers are `Float` values.
 

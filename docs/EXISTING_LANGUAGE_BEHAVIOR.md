@@ -461,6 +461,12 @@ partially inferred type tends to produce follow-on errors at the wrong place.
 An error while declaring types or functions stops that declaration pass, since
 later declarations may depend on it.
 
+The linter adds warning diagnostics with severity `warning` and codes in the
+`W` range: `W0101` unused binding, loop variable, catch binding, or match
+binding; `W0102` unused parameter; `W0103` unused import; `W0104` unreachable
+code. Warnings are advisory and do not change `swarna run` or `swarna check`
+behavior.
+
 ## 12. CLI behavior
 
 Current flags:
@@ -479,10 +485,15 @@ produces a `file not found` diagnostic instead of being lexed as source. Source
 can be piped through stdin. With no source and an interactive terminal, the CLI
 starts a REPL with `:lex`, `:parse`, `:bytecode`, `:run`, and `:vm` prefixes.
 
-Subcommand aliases include `swarna run main.sw`, `swarna check main.sw`, and
-`swarna fmt main.sw`. `swarna fmt` rewrites files in place; `swarna fmt --check`
-reports files that would change and exits with status 1; `swarna fmt -` reads
-stdin and writes the formatted source to stdout.
+Subcommand aliases include `swarna run main.sw`, `swarna check main.sw`,
+`swarna fmt main.sw`, and `swarna lint main.sw`. `swarna fmt` rewrites files in
+place; `swarna fmt --check` reports files that would change and exits with
+status 1; `swarna fmt -` reads stdin and writes the formatted source to stdout.
+
+`swarna lint FILE...` reports unused local names, unused imports, and code after
+a statement that always exits the current block. Warnings use `W` codes, print
+to stderr, and exit with status 0. `--deny-warnings` makes any warning exit with
+status 1. `swarna lint -` reads stdin.
 
 ## 13. Compatibility baseline
 
@@ -508,9 +519,15 @@ without an ADR:
 
 Not implemented: literal, nested, and guarded match patterns; traits, packages,
 module aliases, re-exports, qualified access, optional types, sets, tuples,
-`Result`, bytecode verifier, linter, debugger, LSP document formatting and
-rename, and custom garbage collection. Modules are flat sibling files and do
-not support subdirectories.
+`Result`, bytecode verifier, debugger, LSP document formatting and rename, and
+custom garbage collection. Modules are flat sibling files and do not support
+subdirectories.
+
+The linter is intentionally conservative: it does not type-check, it treats a
+name used anywhere in the file as used, and it does not flag unused functions,
+structs, enums, or public declarations. The parser already rejects code after a
+`return` inside a block value, so the unreachable-code rule mainly catches code
+after `throw`, `break`, `continue`, and `if` branches that both exit.
 
 This document intentionally does not describe those proposed features. See
 the production blueprint for future direction.

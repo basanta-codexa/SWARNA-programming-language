@@ -290,6 +290,10 @@ class TestStructuredDiagnostics(unittest.TestCase):
                 "CIRCULAR_IMPORT": "E0243",
                 "MISPLACED_IMPORT": "E0244",
                 "INVALID_MODULE_NAME": "E0245",
+                "UNUSED_BINDING": "W0101",
+                "UNUSED_PARAMETER": "W0102",
+                "UNUSED_IMPORT": "W0103",
+                "UNREACHABLE_CODE": "W0104",
             },
         )
 

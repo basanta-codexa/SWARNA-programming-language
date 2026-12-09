@@ -14,11 +14,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from compiler.diagnostics import DiagnosticError
 from compiler.lexer.lexer import Lexer
 from compiler.lexer.tokens import Token, TokenType
-from compiler.modules.resolver import scan_source
-from compiler.parser.parser import Parser
+from compiler.sourcefile import parse_source
 
 _OPENERS = {
     TokenType.LBRACE: "{",
@@ -104,43 +102,7 @@ def _validate(
     source_name: str | None,
     base_dir: str | Path | None,
 ) -> None:
-    scan = scan_source(source, source_name)
-    directory = _base_directory(source_name, base_dir)
-    struct_names, enum_names = _imported_type_names(scan, directory)
-    Parser(
-        Lexer(source, source_name),
-        struct_names=struct_names,
-        enum_names=enum_names,
-    ).parse_program()
-
-
-def _base_directory(
-    source_name: str | None, base_dir: str | Path | None
-) -> Path:
-    if base_dir is not None:
-        return Path(base_dir)
-    if source_name is not None:
-        return Path(source_name).parent
-    return Path.cwd()
-
-
-def _imported_type_names(scan, directory: Path) -> tuple[set[str], set[str]]:
-    struct_names: set[str] = set()
-    enum_names: set[str] = set()
-    for spec in scan.imports:
-        module_path = directory / f"{spec.module.name}.sw"
-        try:
-            module_scan = scan_source(
-                module_path.read_text(encoding="utf-8-sig"), str(module_path)
-            )
-        except (OSError, DiagnosticError):
-            continue
-        for name, declaration in module_scan.public_declarations.items():
-            if declaration.kind == "struct":
-                struct_names.add(name)
-            elif declaration.kind == "enum":
-                enum_names.add(name)
-    return struct_names, enum_names
+    parse_source(source, source_name=source_name, base_dir=base_dir)
 
 
 def _render(source: str, tokens: list[Token]) -> str:

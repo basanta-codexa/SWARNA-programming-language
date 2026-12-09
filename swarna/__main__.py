@@ -325,10 +325,69 @@ def _format_command(arguments: list[str]) -> int:
     return 1 if args.check and changed else 0
 
 
+def _lint_command(arguments: list[str]) -> int:
+    from compiler.linter import lint_source
+
+    parser = argparse.ArgumentParser(
+        prog="swarna lint",
+        description="Report unused names and unreachable code.",
+    )
+    parser.add_argument(
+        "--deny-warnings",
+        action="store_true",
+        help="Exit with status 1 when any warning is reported",
+    )
+    parser.add_argument(
+        "paths",
+        nargs="+",
+        metavar="FILE",
+        help="Source files to lint, or - to read stdin",
+    )
+    args = parser.parse_args(arguments)
+
+    status = 0
+    warned = False
+    for raw_path in args.paths:
+        if raw_path == "-":
+            source = sys.stdin.read()
+            source_name = None
+            base_dir = None
+        else:
+            path = Path(raw_path)
+            try:
+                source = path.read_text(encoding="utf-8-sig")
+            except OSError as error:
+                print(f"error: {raw_path}: {error}", file=sys.stderr)
+                status = 1
+                continue
+            source_name = str(path)
+            base_dir = path.parent
+
+        try:
+            warnings = lint_source(
+                source, source_name=source_name, base_dir=base_dir
+            )
+        except DiagnosticError as error:
+            _print_diagnostics(source, error, source_name=source_name)
+            status = 1
+            continue
+
+        for warning in warnings:
+            warned = True
+            text = warning.source if warning.source is not None else source
+            print(render_diagnostic(text, warning), file=sys.stderr)
+
+    if status:
+        return status
+    return 1 if args.deny_warnings and warned else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_arguments = list(sys.argv[1:] if argv is None else argv)
     if raw_arguments and raw_arguments[0] in ("fmt", "format"):
         return _format_command(raw_arguments[1:])
+    if raw_arguments and raw_arguments[0] == "lint":
+        return _lint_command(raw_arguments[1:])
     arguments = _expand_aliases(raw_arguments)
     parser = argparse.ArgumentParser(
         prog="swarna",
@@ -337,7 +396,8 @@ def main(argv: list[str] | None = None) -> int:
             "Subcommand aliases: run, check, repl, lex, parse, bytecode, vm, "
             "version, help. For example, `swarna run main.sw` is the same as "
             "`swarna --run main.sw`. Use `swarna fmt FILE...` to format source "
-            "files."
+            "files and `swarna lint FILE...` to report unused names and "
+            "unreachable code."
         ),
     )
     parser.add_argument(

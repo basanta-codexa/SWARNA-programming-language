@@ -30,6 +30,7 @@ Useful commands while learning:
 | `swarna vm file.sw` | Run the same program on the bytecode VM. |
 | `swarna check file.sw` | Parse and type-check without running. |
 | `swarna fmt file.sw` | Format the file in place. |
+| `swarna lint file.sw` | Report unused names and unreachable code. |
 | `swarna repl` | Interactive session; bindings persist between lines. |
 
 Format a file in place, or check whether it is already formatted:
@@ -41,6 +42,18 @@ swarna fmt --check hello.sw
 
 The formatter keeps comments and line breaks, normalizes indentation and
 token spacing, and never runs the program.
+
+Lint a file to find unused local names, unused imports, and code after a
+statement that always exits:
+
+```bash
+swarna lint hello.sw
+swarna lint --deny-warnings hello.sw
+```
+
+Warnings use the `W` code range and do not fail the command unless
+`--deny-warnings` is set. Prefix an intentionally unused name with `_` to keep
+it quiet.
 
 ## 2. Bindings and types
 

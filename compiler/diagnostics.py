@@ -175,6 +175,10 @@ class SwarnaSemanticErrorGroup(SwarnaSemanticError):
         return self.errors
 
 
+class SwarnaLintWarning(DiagnosticError):
+    """A non-fatal style or correctness warning from the linter."""
+
+
 class SwarnaRuntimeError(DiagnosticError, RuntimeError):
     """A runtime diagnostic that remains catchable as a built-in RuntimeError."""
 
@@ -240,6 +244,10 @@ class DiagnosticCode(str, Enum):
     CIRCULAR_IMPORT = "E0243"
     MISPLACED_IMPORT = "E0244"
     INVALID_MODULE_NAME = "E0245"
+    UNUSED_BINDING = "W0101"
+    UNUSED_PARAMETER = "W0102"
+    UNUSED_IMPORT = "W0103"
+    UNREACHABLE_CODE = "W0104"
 
     @classmethod
     def for_diagnostic(
@@ -339,7 +347,7 @@ def render_diagnostic(source: str, error: DiagnosticError, explain: bool = False
         return "\n".join(lines)
 
     if error.span is None:
-        lines = [f"error: {error.message}"]
+        lines = [f"{error.severity.value}: {error.message}"]
         if error.hint:
             lines.append(f"  hint: {error.hint}")
         return with_explanation(lines)
@@ -366,7 +374,7 @@ def render_diagnostic(source: str, error: DiagnosticError, explain: bool = False
 
     source_name = error.source_name or error.span.source_name
     lines = [
-        f"error: {error.message}",
+        f"{error.severity.value}: {error.message}",
         f"  --> {source_name + ':' if source_name else ''}{line_no}:{column}",
         f"  {' ' * gutter} |",
         f"  {line_no:>{gutter}} | {source_line}",
