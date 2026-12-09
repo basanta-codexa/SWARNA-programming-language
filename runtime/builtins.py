@@ -156,6 +156,15 @@ def call_builtin(
     if name == "abs":
         return abs(_expect_number(name, arguments, 0, span))
 
+    if name in ("min", "max"):
+        left = _expect_number(name, arguments, 0, span)
+        right = _expect_number(name, arguments, 1, span)
+        pick = min if name == "min" else max
+        result = pick(left, right)
+        if type(left) is float or type(right) is float:
+            return float(result)
+        return result
+
     if name == "sqrt":
         value = _expect_number(name, arguments, 0, span)
         if value < 0:

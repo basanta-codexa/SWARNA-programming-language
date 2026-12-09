@@ -142,6 +142,19 @@ class TestNumberBuiltins(unittest.TestCase):
         with self.assertRaises(SwarnaSemanticError):
             _check('print(abs("x"))')
 
+    def test_min_and_max_promote_to_float(self):
+        self.assert_output(
+            "print(min(3, 5)) print(max(3, 5)) "
+            "print(min(2, -1.5)) print(max(2, -1.5))",
+            ["3", "5", "-1.5", "2.0"],
+        )
+
+    def test_min_and_max_reject_non_numbers(self):
+        for source in ('print(min(1, "x"))', "print(max(true, 1))"):
+            with self.subTest(source=source):
+                with self.assertRaises(SwarnaSemanticError):
+                    _check(source)
+
     def test_math_helpers_reject_non_numbers(self):
         for source in (
             'print(sqrt("x"))',

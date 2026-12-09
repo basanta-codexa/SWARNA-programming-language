@@ -22,6 +22,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   after a statement that always exits. `--deny-warnings` makes warnings fail
   the command. Prefix an intentionally unused name with `_`.
 - `abs` returns the absolute value of an Int or Float.
+- `min` and `max` return the smaller or larger of two numbers.
 - `swarna run/vm --max-call-depth N` sets the recursion limit for a run.
 
 ### Fixed

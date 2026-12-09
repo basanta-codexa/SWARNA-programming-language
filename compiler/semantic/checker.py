@@ -1352,6 +1352,21 @@ class TypeChecker:
                 if argument_type in (Type.INT, Type.FLOAT)
                 else Type.UNKNOWN
             )
+        if name in ("min", "max"):
+            for index, argument_type in enumerate(types):
+                if argument_type not in (Type.UNKNOWN, Type.INT, Type.FLOAT):
+                    self._error(
+                        f"Function '{name}' expects Int or Float arguments, "
+                        f"got {argument_type.label}",
+                        expr.arguments[index].span,
+                        signature.hint,
+                        category="type-mismatch",
+                    )
+            if Type.FLOAT in types:
+                return Type.FLOAT
+            if Type.UNKNOWN in types:
+                return Type.UNKNOWN
+            return Type.INT
         if name in ("sqrt", "floor", "ceil", "round"):
             argument_type = types[0]
             if argument_type not in (Type.UNKNOWN, Type.INT, Type.FLOAT):

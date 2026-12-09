@@ -70,6 +70,12 @@ SHARED_BUILTINS: dict[str, BuiltinSignature] = {
     "abs": BuiltinSignature(
         "abs", 1, hint="Pass one Int or Float.",
     ),
+    "min": BuiltinSignature(
+        "min", 2, hint="Pass two Int or Float values.",
+    ),
+    "max": BuiltinSignature(
+        "max", 2, hint="Pass two Int or Float values.",
+    ),
     "sqrt": BuiltinSignature(
         "sqrt", 1, hint="Pass one non-negative Int or Float.",
     ),
