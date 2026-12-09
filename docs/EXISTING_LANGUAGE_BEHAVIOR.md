@@ -466,7 +466,7 @@ The linter adds warning diagnostics with severity `warning` and codes in the
 `W` range: `W0101` unused binding, loop variable, catch binding, or match
 binding; `W0102` unused parameter; `W0103` unused import; `W0104` unreachable
 code. Warnings are advisory and do not change `swarna run` or `swarna check`
-behavior.
+behavior. The language server publishes them with LSP severity `2`.
 
 ## 12. CLI behavior
 

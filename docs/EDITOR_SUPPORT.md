@@ -20,7 +20,7 @@ It speaks JSON-RPC 2.0 over stdio with the standard `Content-Length` framing.
 
 | Feature | Method | Notes |
 | --- | --- | --- |
-| Diagnostics | `textDocument/publishDiagnostics` | Runs the real resolver, parser, and type checker on open, change, and save. File URIs resolve sibling imports and publish diagnostics for the file that owns each error. |
+| Diagnostics | `textDocument/publishDiagnostics` | Runs the real resolver, parser, type checker, and linter on open, change, and save. File URIs resolve sibling imports and publish diagnostics for the file that owns each error. |
 | Document symbols | `textDocument/documentSymbol` | Top-level structs, enums, functions, impl blocks, and bindings; methods appear as impl children. |
 | Completion | `textDocument/completion` | Keywords, built-in types and functions, and public names imported from sibling modules. |
 | Formatting | `textDocument/formatting` | Applies `swarna fmt` to the whole document. Invalid source is left unchanged. |
@@ -35,9 +35,9 @@ when strings contain emoji or other non-BMP characters.
 
 | LSP field | Value |
 | --- | --- |
-| `severity` | `1` (error) |
+| `severity` | `1` (error) or `2` (lint warning) |
 | `source` | `swarna` |
-| `code` | The stable code, such as `E0202` |
+| `code` | The stable code, such as `E0202` or `W0101` |
 | `message` | The checker message, followed by the hint when present |
 
 ### Current limits
@@ -47,6 +47,8 @@ when strings contain emoji or other non-BMP characters.
   expression still ends checking of that statement, function, or method.
 - Completion includes public names imported from sibling modules, with the
   declaration kind. Document symbols still describe only the open file.
+- Lint warnings are published with severity `2` for the open document. Imported
+  modules are checked but not linted.
 - No rename, hover, or code actions through LSP yet. Formatting uses the same
   token-preserving rules as `swarna fmt` in the terminal.
 - Full sync only; incremental sync is a later optimization.

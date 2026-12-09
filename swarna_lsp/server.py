@@ -36,9 +36,15 @@ from compiler.ast.nodes import (
     Program,
     StructDeclaration,
 )
-from compiler.diagnostics import DiagnosticCode, DiagnosticError, SourceSpan
+from compiler.diagnostics import (
+    DiagnosticCode,
+    DiagnosticError,
+    DiagnosticSeverity,
+    SourceSpan,
+)
 from compiler.formatter import format_source
 from compiler.lexer.lexer import Lexer
+from compiler.linter import lint_source
 from compiler.modules.resolver import ResolvedProgram, resolve_source, scan_source
 from compiler.parser.parser import Parser
 from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
@@ -408,12 +414,12 @@ class LanguageServer:
             if path is None:
                 program = Parser(Lexer(text)).parse_program()
                 errors = TypeChecker().check_all(program)
-                return {
-                    uri: [
-                        self._diagnostic(error.source or text, error)
-                        for error in errors
-                    ]
-                }
+                diagnostics = [
+                    self._diagnostic(error.source or text, error)
+                    for error in errors
+                ]
+                diagnostics.extend(self._lint_diagnostics(uri, text))
+                return {uri: diagnostics}
             resolved = resolve_source(
                 text,
                 source_name=str(path),
@@ -437,6 +443,7 @@ class LanguageServer:
                 result.setdefault(owner_uri, []).append(
                     self._diagnostic(error.source or text, error)
                 )
+            result[uri].extend(self._lint_diagnostics(uri, text))
             return result
         except DiagnosticError as error:
             owner = error.source_name
@@ -498,13 +505,30 @@ class LanguageServer:
             message = f"{message}\n\nhint: {error.hint}"
         diagnostic: dict[str, Any] = {
             "range": _range_for_span(text, error.span),
-            "severity": 1,
+            "severity": {
+                DiagnosticSeverity.ERROR: 1,
+                DiagnosticSeverity.WARNING: 2,
+                DiagnosticSeverity.NOTE: 3,
+            }[error.severity],
             "source": "swarna",
             "message": message,
         }
         if code is not None:
             diagnostic["code"] = code
         return diagnostic
+
+    @staticmethod
+    def _lint_diagnostics(uri: str, text: str) -> list[dict[str, Any]]:
+        path = _path_for_uri(uri)
+        try:
+            warnings = lint_source(
+                text,
+                source_name=str(path) if path is not None else None,
+                base_dir=path.parent if path is not None else None,
+            )
+        except DiagnosticError:
+            return []
+        return [LanguageServer._diagnostic(text, warning) for warning in warnings]
 
     @staticmethod
     def _completion_items(uri: str, text: str) -> list[dict[str, Any]]:

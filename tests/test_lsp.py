@@ -188,6 +188,34 @@ class TestFormatting(unittest.TestCase):
         self.assertEqual(reply_with_id(replies, 42)["result"], [])
 
 
+class TestLintDiagnostics(unittest.TestCase):
+    def test_lint_warnings_are_published_as_warnings(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("let unused = 1\nprint(2)\n"),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        diagnostics = diagnostics_by_uri(replies)[URI]
+        self.assertEqual(len(diagnostics), 1)
+        self.assertEqual(diagnostics[0]["severity"], 2)
+        self.assertEqual(diagnostics[0]["code"], "W0101")
+        self.assertIn("Unused binding 'unused'", diagnostics[0]["message"])
+
+    def test_clean_document_has_no_warnings(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("print(2)\n"),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(diagnostics_by_uri(replies)[URI], [])
+
+
 class TestLifecycle(unittest.TestCase):
     def test_initialize_advertises_capabilities(self):
         status, replies = exchange([initialize(), shutdown(), exit_notification()])
@@ -253,7 +281,7 @@ class TestDiagnostics(unittest.TestCase):
         _, replies = exchange(
             [
                 initialize(),
-                open_document('let n = 1 + "a"\n'),
+                open_document('print(1 + "a")\n'),
                 shutdown(),
                 exit_notification(),
             ]
@@ -284,8 +312,8 @@ class TestDiagnostics(unittest.TestCase):
         _, replies = exchange(
             [
                 initialize(),
-                open_document('let n = 1 + "a"\n'),
-                change_document("let n = 1 + 2\n"),
+                open_document('print(1 + "a")\n'),
+                change_document("print(1 + 2)\n"),
                 shutdown(),
                 exit_notification(),
             ]
@@ -421,7 +449,7 @@ class TestModuleDiagnostics(unittest.TestCase):
         _, replies = self.exchange_open(
             self.root / "main.sw",
             "print(first_missing)\n"
-            'let value: Int = "text"\n'
+            'let _value: Int = "text"\n'
             "print(second_missing)\n",
         )
         diagnostics = diagnostics_by_uri(replies)[
@@ -430,7 +458,7 @@ class TestModuleDiagnostics(unittest.TestCase):
         self.assertEqual(len(diagnostics), 3)
         messages = " ".join(item["message"] for item in diagnostics)
         self.assertIn("first_missing", messages)
-        self.assertIn("binding 'value'", messages)
+        self.assertIn("binding '_value'", messages)
         self.assertIn("second_missing", messages)
 
     def test_errors_in_the_entry_and_an_imported_module_are_both_published(self):

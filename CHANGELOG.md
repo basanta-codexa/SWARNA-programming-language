@@ -13,6 +13,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   modules, including names pulled in by `from module import *`.
 - The language server formats the whole document through
   `textDocument/formatting`, using the same rules as `swarna fmt`.
+- The language server publishes linter warnings as LSP warning diagnostics for
+  the open document.
 - `swarna fmt FILE...` formats source in place, `--check` reports files that
   would change, and `-` reads stdin and writes stdout. The formatter normalizes
   indentation, spacing, blank lines, and the final newline while preserving
