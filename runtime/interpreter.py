@@ -574,9 +574,16 @@ class Interpreter:
         self.call_depth += 1
         try:
             try:
-                result = self.eval_expression(function.body)
-            except _ReturnSignal as signal:
-                result = signal.value
+                try:
+                    result = self.eval_expression(function.body)
+                except _ReturnSignal as signal:
+                    result = signal.value
+            except RecursionError:
+                raise SwarnaRuntimeError(
+                    f"Maximum call depth of {self.max_call_depth} exceeded",
+                    expr.span,
+                    hint="Check for infinite recursion.",
+                ) from None
             ret_ann = function.return_annotation
             if ret_ann is not None and ret_ann.name == "Float" and not ret_ann.arguments and type(result) is int:
                 result = float(result)

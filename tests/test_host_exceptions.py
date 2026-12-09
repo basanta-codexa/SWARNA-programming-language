@@ -33,6 +33,22 @@ class TestHostExceptionBoundary(unittest.TestCase):
         self.assertIsInstance(text, str)
         self.assertIn(DEPTH_MARKER, text)
 
+    def test_deep_recursion_is_a_runtime_diagnostic(self):
+        source = (
+            "fn f(n: Int) -> Int { if n <= 0 { 0 } else { 1 + f(n - 1) } } "
+            "print(f(1000))"
+        )
+        for flag in ("--run", "--vm"):
+            with self.subTest(engine=flag):
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    status = main([flag, source])
+                self.assertEqual(status, 1)
+                text = stderr.getvalue()
+                self.assertIn("Maximum call depth", text)
+                self.assertNotIn("recursion depth", text)
+                self.assertNotIn("Traceback", text)
+
     def test_cli_reports_huge_literal_without_traceback(self):
         stderr = io.StringIO()
         with redirect_stderr(stderr):

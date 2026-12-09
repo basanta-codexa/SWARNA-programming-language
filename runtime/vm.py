@@ -1213,7 +1213,14 @@ class VM:
         self.catch_scopes = []
         self.call_depth += 1
         try:
-            result = self._execute(function.instructions, allow_return=True)
+            try:
+                result = self._execute(function.instructions, allow_return=True)
+            except RecursionError:
+                raise SwarnaRuntimeError(
+                    f"Maximum call depth of {self.max_call_depth} exceeded",
+                    call_ins.span,
+                    hint="Check for infinite recursion.",
+                ) from None
             ret_ann = getattr(function, "return_annotation", None)
             if ret_ann is not None and ret_ann.name == "Float" and not ret_ann.arguments and type(result) is int:
                 result = float(result)

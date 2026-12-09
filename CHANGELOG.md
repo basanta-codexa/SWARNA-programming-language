@@ -30,6 +30,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   `RecursionError` traceback.
 - Printing a very deeply nested value now stops at a `<deep>` marker instead of
   hitting a Python recursion limit.
+- Runaway recursion now reports the configured call-depth limit on both
+  engines instead of the host interpreter's recursion message.
 
 ## [0.7.0] - 2026-12-08
 
