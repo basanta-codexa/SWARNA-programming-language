@@ -11,6 +11,7 @@ Supported requests and notifications:
 - ``textDocument/documentSymbol``
 - ``textDocument/completion``
 - ``textDocument/formatting``
+- ``textDocument/hover``
 
 Diagnostics are published after every open, change, and save. The server uses
 full document sync because SWARNA files are small and this keeps the first
@@ -35,7 +36,9 @@ from compiler.ast.nodes import (
     LetStatement,
     Program,
     StructDeclaration,
+    TypeAnnotation,
 )
+from compiler.builtins import SHARED_BUILTINS
 from compiler.diagnostics import (
     DiagnosticCode,
     DiagnosticError,
@@ -164,6 +167,65 @@ def _utf16_column(line_text: str, column: int) -> int:
     """Convert a 0-based code-point column to a 0-based UTF-16 column."""
 
     return len(line_text[:column].encode("utf-16-le")) // 2
+
+
+def _codepoint_column(line_text: str, utf16_column: int) -> int:
+    """Convert a 0-based UTF-16 column to a 0-based code-point column."""
+
+    units = 0
+    for index, character in enumerate(line_text):
+        if units >= utf16_column:
+            return index
+        units += len(character.encode("utf-16-le")) // 2
+    return len(line_text)
+
+
+def _word_at(line_text: str, column: int) -> str:
+    start = min(max(column, 0), len(line_text))
+    left = start
+    while left > 0 and (line_text[left - 1].isalnum() or line_text[left - 1] == "_"):
+        left -= 1
+    right = start
+    while right < len(line_text) and (
+        line_text[right].isalnum() or line_text[right] == "_"
+    ):
+        right += 1
+    return line_text[left:right]
+
+
+def _span_contains(span: SourceSpan | None, line: int, column: int) -> bool:
+    """Whether a 0-based position falls on a 1-based source span."""
+
+    if span is None or span.line != line + 1:
+        return False
+    start = span.column - 1
+    return start <= column < start + max(span.length, 1)
+
+
+def _annotation_text(annotation: TypeAnnotation | None) -> str:
+    if annotation is None:
+        return ""
+    if not annotation.arguments:
+        return annotation.name
+    arguments = ", ".join(
+        _annotation_text(argument) for argument in annotation.arguments
+    )
+    return f"{annotation.name}[{arguments}]"
+
+
+def _function_text(function: FunctionDeclaration) -> str:
+    parameters = ", ".join(
+        f"{parameter.name.name}: {_annotation_text(parameter.type_name)}"
+        for parameter in function.parameters
+    )
+    type_parameters = (
+        f"[{', '.join(function.type_parameters)}]"
+        if function.type_parameters
+        else ""
+    )
+    return_type = _annotation_text(function.return_type)
+    suffix = f" -> {return_type}" if return_type else ""
+    return f"fn {function.name.name}{type_parameters}({parameters}){suffix}"
 
 
 def _range_for_span(text: str, span: SourceSpan | None) -> dict[str, Any]:
@@ -316,6 +378,21 @@ class LanguageServer:
             uri = str(document.get("uri", ""))
             text = self.documents[uri].text if uri in self.documents else ""
             return [self._response(message_id, self._format(uri, text))]
+        if method == "textDocument/hover":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            text = self.documents[uri].text if uri in self.documents else ""
+            position = params.get("position") or {}
+            return [
+                self._response(
+                    message_id,
+                    self._hover(
+                        text,
+                        int(position.get("line", 0)),
+                        int(position.get("character", 0)),
+                    ),
+                )
+            ]
 
         if method.startswith("$/"):
             return []
@@ -364,6 +441,7 @@ class LanguageServer:
                 "completionProvider": {"triggerCharacters": ["."]},
                 "documentSymbolProvider": True,
                 "documentFormattingProvider": True,
+                "hoverProvider": True,
             },
             "serverInfo": {"name": "swarna-lsp", "version": __version__},
         }
@@ -402,6 +480,95 @@ class LanguageServer:
         if formatted == text:
             return []
         return [{"range": _full_range(text), "newText": formatted}]
+
+    @classmethod
+    def _hover(
+        cls, text: str, line: int, character: int
+    ) -> dict[str, Any] | None:
+        lines = text.splitlines()
+        if line < 0 or line >= len(lines):
+            return None
+        line_text = lines[line]
+        column = _codepoint_column(line_text, character)
+        word = _word_at(line_text, column)
+
+        try:
+            program = Parser(Lexer(text)).parse_program()
+        except DiagnosticError:
+            program = None
+        if program is not None:
+            for statement in program.statements:
+                content = cls._declaration_hover(statement, line, column)
+                if content is not None:
+                    return cls._hover_result(content)
+
+        if word in SHARED_BUILTINS:
+            signature = SHARED_BUILTINS[word]
+            return cls._hover_result(
+                f"```swarna\nfn {word}(...)\n```\n\n{signature.hint}"
+            )
+        if word in BUILTIN_NAMES:
+            return cls._hover_result(f"Built-in function `{word}`.")
+        if word in TYPE_NAMES:
+            return cls._hover_result(f"Built-in type `{word}`.")
+        if word in KEYWORDS:
+            return cls._hover_result(f"Keyword `{word}`.")
+        return None
+
+    @staticmethod
+    def _hover_result(content: str) -> dict[str, Any]:
+        return {"contents": {"kind": "markdown", "value": content}}
+
+    @classmethod
+    def _declaration_hover(cls, statement, line: int, column: int) -> str | None:
+        if isinstance(statement, FunctionDeclaration):
+            if _span_contains(statement.name.span, line, column):
+                return f"```swarna\n{_function_text(statement)}\n```"
+            return None
+        if isinstance(statement, StructDeclaration):
+            if _span_contains(statement.name.span, line, column):
+                fields = ", ".join(
+                    f"{field.name.name}: {_annotation_text(field.type_name)}"
+                    for field in statement.fields
+                )
+                return (
+                    f"```swarna\nstruct {statement.name.name} "
+                    f"{{ {fields} }}\n```"
+                )
+            return None
+        if isinstance(statement, EnumDeclaration):
+            if _span_contains(statement.name.span, line, column):
+                variants = ", ".join(
+                    variant.name.name
+                    + (
+                        f"({_annotation_text(variant.payload)})"
+                        if variant.payload is not None
+                        else ""
+                    )
+                    for variant in statement.variants
+                )
+                return (
+                    f"```swarna\nenum {statement.name.name} "
+                    f"{{ {variants} }}\n```"
+                )
+            return None
+        if isinstance(statement, LetStatement):
+            if _span_contains(statement.name.span, line, column):
+                keyword = "const" if statement.constant else "let"
+                annotation = _annotation_text(statement.type_name)
+                suffix = f": {annotation}" if annotation else ""
+                return (
+                    f"```swarna\n{keyword} {statement.name.name}{suffix}\n```"
+                )
+            return None
+        if isinstance(statement, ImplDeclaration):
+            if _span_contains(statement.type_name.span, line, column):
+                return f"```swarna\nimpl {statement.type_name.name}\n```"
+            for method in statement.methods:
+                if _span_contains(method.name.span, line, column):
+                    return f"```swarna\n{_function_text(method)}\n```"
+            return None
+        return None
 
     def _diagnostics(
         self, uri: str, text: str

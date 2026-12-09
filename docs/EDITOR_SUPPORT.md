@@ -24,6 +24,7 @@ It speaks JSON-RPC 2.0 over stdio with the standard `Content-Length` framing.
 | Document symbols | `textDocument/documentSymbol` | Top-level structs, enums, functions, impl blocks, and bindings; methods appear as impl children. |
 | Completion | `textDocument/completion` | Keywords, built-in types and functions, and public names imported from sibling modules. |
 | Formatting | `textDocument/formatting` | Applies `swarna fmt` to the whole document. Invalid source is left unchanged. |
+| Hover | `textDocument/hover` | Shows the signature of a function, method, struct, enum, or binding under the cursor, plus hints for built-in functions, types, and keywords. |
 
 Sync is full-document (`change: 1`): the client sends the whole buffer on every
 change. SWARNA files are small, and this keeps the server simple and correct.
@@ -49,8 +50,9 @@ when strings contain emoji or other non-BMP characters.
   declaration kind. Document symbols still describe only the open file.
 - Lint warnings are published with severity `2` for the open document. Imported
   modules are checked but not linted.
-- No rename, hover, or code actions through LSP yet. Formatting uses the same
-  token-preserving rules as `swarna fmt` in the terminal.
+- No rename or code actions through LSP yet. Hover describes declarations and
+  built-ins. Formatting uses the same token-preserving rules as `swarna fmt` in
+  the terminal.
 - Full sync only; incremental sync is a later optimization.
 
 ## VS Code extension

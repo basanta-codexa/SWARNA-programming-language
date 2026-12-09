@@ -15,6 +15,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   `textDocument/formatting`, using the same rules as `swarna fmt`.
 - The language server publishes linter warnings as LSP warning diagnostics for
   the open document.
+- The language server answers `textDocument/hover` with declaration signatures
+  and hints for built-in functions, types, and keywords.
 - `swarna fmt FILE...` formats source in place, `--check` reports files that
   would change, and `-` reads stdin and writes stdout. The formatter normalizes
   indentation, spacing, blank lines, and the final newline while preserving

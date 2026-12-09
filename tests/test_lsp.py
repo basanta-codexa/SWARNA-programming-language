@@ -68,6 +68,18 @@ def formatting_request(message_id=42):
     }
 
 
+def hover_request(line, character, message_id=43):
+    return {
+        "jsonrpc": "2.0",
+        "id": message_id,
+        "method": "textDocument/hover",
+        "params": {
+            "textDocument": {"uri": URI},
+            "position": {"line": line, "character": character},
+        },
+    }
+
+
 def reply_with_id(replies, message_id):
     for reply in replies:
         if reply.get("id") == message_id:
@@ -188,6 +200,46 @@ class TestFormatting(unittest.TestCase):
         self.assertEqual(reply_with_id(replies, 42)["result"], [])
 
 
+class TestHover(unittest.TestCase):
+    def hover(self, source, line, character):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document(source),
+                hover_request(line, character),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        return reply_with_id(replies, 43)["result"]
+
+    @staticmethod
+    def value(result):
+        return result["contents"]["value"]
+
+    def test_hover_on_builtin_function(self):
+        result = self.hover("print(sqrt(4))\n", 0, 7)
+        self.assertIn("fn sqrt", self.value(result))
+        self.assertIn("non-negative", self.value(result))
+
+    def test_hover_on_function_declaration(self):
+        result = self.hover(
+            "fn add(a: Int, b: Int) -> Int { a + b }\nprint(add(1, 2))\n",
+            0,
+            4,
+        )
+        self.assertIn(
+            "fn add(a: Int, b: Int) -> Int", self.value(result)
+        )
+
+    def test_hover_on_struct_declaration(self):
+        result = self.hover("struct Point { x: Int }\n", 0, 8)
+        self.assertIn("struct Point { x: Int }", self.value(result))
+
+    def test_hover_on_blank_position_returns_none(self):
+        self.assertIsNone(self.hover("\n", 0, 0))
+
+
 class TestLintDiagnostics(unittest.TestCase):
     def test_lint_warnings_are_published_as_warnings(self):
         _, replies = exchange(
@@ -225,6 +277,7 @@ class TestLifecycle(unittest.TestCase):
         capabilities = result["capabilities"]
         self.assertTrue(capabilities["documentSymbolProvider"])
         self.assertTrue(capabilities["documentFormattingProvider"])
+        self.assertTrue(capabilities["hoverProvider"])
         self.assertIn("completionProvider", capabilities)
         self.assertEqual(capabilities["textDocumentSync"]["change"], 1)
         self.assertEqual(capabilities["positionEncoding"], "utf-16")
