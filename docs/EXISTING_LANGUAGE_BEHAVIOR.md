@@ -360,7 +360,8 @@ print(square(point.x), point.y)
 - Imported names are not re-exported. There are no aliases or packages.
 - The REPL rejects imports. The language server resolves sibling imports for
   diagnostics and offers imported names in completion; document symbols still
-  cover only the open file.
+  cover only the open file. Document formatting applies the same formatter as
+  `swarna fmt`.
 
 ## 9. Built-ins
 
@@ -523,9 +524,8 @@ without an ADR:
 
 Not implemented: literal, nested, and guarded match patterns; traits, packages,
 module aliases, re-exports, qualified access, optional types, sets, tuples,
-`Result`, bytecode verifier, debugger, LSP document formatting and rename, and
-custom garbage collection. Modules are flat sibling files and do not support
-subdirectories.
+`Result`, bytecode verifier, debugger, LSP rename, and custom garbage
+collection. Modules are flat sibling files and do not support subdirectories.
 
 The linter is intentionally conservative: it does not type-check, it treats a
 name used anywhere in the file as used, and it does not flag unused functions,

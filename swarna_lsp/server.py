@@ -10,6 +10,7 @@ Supported requests and notifications:
 - ``textDocument/didOpen`` / ``didChange`` / ``didSave`` / ``didClose``
 - ``textDocument/documentSymbol``
 - ``textDocument/completion``
+- ``textDocument/formatting``
 
 Diagnostics are published after every open, change, and save. The server uses
 full document sync because SWARNA files are small and this keeps the first
@@ -36,6 +37,7 @@ from compiler.ast.nodes import (
     StructDeclaration,
 )
 from compiler.diagnostics import DiagnosticCode, DiagnosticError, SourceSpan
+from compiler.formatter import format_source
 from compiler.lexer.lexer import Lexer
 from compiler.modules.resolver import ResolvedProgram, resolve_source, scan_source
 from compiler.parser.parser import Parser
@@ -183,6 +185,20 @@ def _zero_range() -> dict[str, Any]:
     }
 
 
+def _full_range(text: str) -> dict[str, Any]:
+    if not text:
+        return _zero_range()
+    line = text.count("\n")
+    last_line = text.rsplit("\n", 1)[-1]
+    return {
+        "start": {"line": 0, "character": 0},
+        "end": {
+            "line": line,
+            "character": _utf16_column(last_line, len(last_line)),
+        },
+    }
+
+
 def _path_for_uri(uri: str) -> Path | None:
     """Return the filesystem path for a ``file:`` URI, or ``None``."""
 
@@ -289,6 +305,11 @@ class LanguageServer:
             uri = str(document.get("uri", ""))
             text = self.documents[uri].text if uri in self.documents else ""
             return [self._response(message_id, self._symbols(text))]
+        if method == "textDocument/formatting":
+            document = params.get("textDocument") or {}
+            uri = str(document.get("uri", ""))
+            text = self.documents[uri].text if uri in self.documents else ""
+            return [self._response(message_id, self._format(uri, text))]
 
         if method.startswith("$/"):
             return []
@@ -336,6 +357,7 @@ class LanguageServer:
                 },
                 "completionProvider": {"triggerCharacters": ["."]},
                 "documentSymbolProvider": True,
+                "documentFormattingProvider": True,
             },
             "serverInfo": {"name": "swarna-lsp", "version": __version__},
         }
@@ -357,6 +379,23 @@ class LanguageServer:
             }
             for target, diagnostics in self._diagnostics(uri, text).items()
         ]
+
+    @staticmethod
+    def _format(uri: str, text: str) -> list[dict[str, Any]]:
+        """Return a whole-document edit, or nothing when it cannot format."""
+
+        path = _path_for_uri(uri)
+        try:
+            formatted = format_source(
+                text,
+                source_name=str(path) if path is not None else None,
+                base_dir=path.parent if path is not None else None,
+            )
+        except DiagnosticError:
+            return []
+        if formatted == text:
+            return []
+        return [{"range": _full_range(text), "newText": formatted}]
 
     def _diagnostics(
         self, uri: str, text: str

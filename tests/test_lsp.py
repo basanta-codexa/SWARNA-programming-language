@@ -56,6 +56,25 @@ def change_document(text, version=2):
     }
 
 
+def formatting_request(message_id=42):
+    return {
+        "jsonrpc": "2.0",
+        "id": message_id,
+        "method": "textDocument/formatting",
+        "params": {
+            "textDocument": {"uri": URI},
+            "options": {"tabSize": 4, "insertSpaces": True},
+        },
+    }
+
+
+def reply_with_id(replies, message_id):
+    for reply in replies:
+        if reply.get("id") == message_id:
+            return reply
+    raise AssertionError(f"no reply with id {message_id}")
+
+
 def shutdown(message_id=99):
     return {"jsonrpc": "2.0", "id": message_id, "method": "shutdown", "params": None}
 
@@ -122,6 +141,53 @@ class TestFraming(unittest.TestCase):
         self.assertEqual(int(header.split(b":")[1]), len(body))
 
 
+class TestFormatting(unittest.TestCase):
+    def test_formatting_returns_a_whole_document_edit(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("let x=1\nprint( x )\n"),
+                formatting_request(),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        edits = reply_with_id(replies, 42)["result"]
+        self.assertEqual(len(edits), 1)
+        self.assertEqual(edits[0]["newText"], "let x = 1\nprint(x)\n")
+        self.assertEqual(
+            edits[0]["range"],
+            {
+                "start": {"line": 0, "character": 0},
+                "end": {"line": 2, "character": 0},
+            },
+        )
+
+    def test_formatted_source_produces_no_edits(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("let x = 1\n"),
+                formatting_request(),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(reply_with_id(replies, 42)["result"], [])
+
+    def test_invalid_source_produces_no_edits(self):
+        _, replies = exchange(
+            [
+                initialize(),
+                open_document("let x 1\n"),
+                formatting_request(),
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(reply_with_id(replies, 42)["result"], [])
+
+
 class TestLifecycle(unittest.TestCase):
     def test_initialize_advertises_capabilities(self):
         status, replies = exchange([initialize(), shutdown(), exit_notification()])
@@ -130,6 +196,7 @@ class TestLifecycle(unittest.TestCase):
         self.assertEqual(result["serverInfo"]["name"], "swarna-lsp")
         capabilities = result["capabilities"]
         self.assertTrue(capabilities["documentSymbolProvider"])
+        self.assertTrue(capabilities["documentFormattingProvider"])
         self.assertIn("completionProvider", capabilities)
         self.assertEqual(capabilities["textDocumentSync"]["change"], 1)
         self.assertEqual(capabilities["positionEncoding"], "utf-16")

@@ -23,6 +23,7 @@ It speaks JSON-RPC 2.0 over stdio with the standard `Content-Length` framing.
 | Diagnostics | `textDocument/publishDiagnostics` | Runs the real resolver, parser, and type checker on open, change, and save. File URIs resolve sibling imports and publish diagnostics for the file that owns each error. |
 | Document symbols | `textDocument/documentSymbol` | Top-level structs, enums, functions, impl blocks, and bindings; methods appear as impl children. |
 | Completion | `textDocument/completion` | Keywords, built-in types and functions, and public names imported from sibling modules. |
+| Formatting | `textDocument/formatting` | Applies `swarna fmt` to the whole document. Invalid source is left unchanged. |
 
 Sync is full-document (`change: 1`): the client sends the whole buffer on every
 change. SWARNA files are small, and this keeps the server simple and correct.
@@ -46,8 +47,8 @@ when strings contain emoji or other non-BMP characters.
   expression still ends checking of that statement, function, or method.
 - Completion includes public names imported from sibling modules, with the
   declaration kind. Document symbols still describe only the open file.
-- No rename, hover, code actions, or document formatting through LSP yet; use
-  `swarna fmt` from the terminal.
+- No rename, hover, or code actions through LSP yet. Formatting uses the same
+  token-preserving rules as `swarna fmt` in the terminal.
 - Full sync only; incremental sync is a later optimization.
 
 ## VS Code extension
