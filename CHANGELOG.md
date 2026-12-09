@@ -21,6 +21,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `swarna lint FILE...` reports unused local names, unused imports, and code
   after a statement that always exits. `--deny-warnings` makes warnings fail
   the command. Prefix an intentionally unused name with `_`.
+- `swarna run/vm --max-call-depth N` sets the recursion limit for a run.
 
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the

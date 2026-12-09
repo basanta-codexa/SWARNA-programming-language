@@ -49,6 +49,27 @@ class TestHostExceptionBoundary(unittest.TestCase):
                 self.assertNotIn("recursion depth", text)
                 self.assertNotIn("Traceback", text)
 
+    def test_max_call_depth_flag_applies_to_both_engines(self):
+        source = (
+            "fn f(n: Int) -> Int { if n <= 0 { 0 } else { 1 + f(n - 1) } } "
+            "print(f(1000))"
+        )
+        for flag in ("--run", "--vm"):
+            with self.subTest(engine=flag):
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    status = main(
+                        [flag, "--max-call-depth", "7", source]
+                    )
+                self.assertEqual(status, 1)
+                self.assertIn("Maximum call depth of 7", stderr.getvalue())
+
+    def test_max_call_depth_rejects_invalid_values(self):
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+            main(["--run", "--max-call-depth", "0", "print(1)"])
+        self.assertEqual(raised.exception.code, 2)
+
     def test_cli_reports_huge_literal_without_traceback(self):
         stderr = io.StringIO()
         with redirect_stderr(stderr):

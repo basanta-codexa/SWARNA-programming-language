@@ -31,6 +31,16 @@ def _is_source_file(argument: str) -> bool:
         return False
 
 
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a whole number") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError("expected a number of at least 1")
+    return value
+
+
 def _looks_like_path(argument: str) -> bool:
     """Guess whether a CLI argument names a file rather than inline source."""
 
@@ -227,6 +237,7 @@ def run_vm_source(
     *,
     source_name: str | None = None,
     base_dir=None,
+    max_call_depth: int | None = None,
 ) -> str:
     """Run source on the VM, optionally preserving state across calls."""
 
@@ -238,6 +249,8 @@ def run_vm_source(
     checker = TypeChecker(initial_bindings, dict(function_signatures or {}))
     target_vm = vm if vm is not None else VM()
     target_vm.print_hook = print_hook
+    if max_call_depth is not None:
+        target_vm.max_call_depth = max_call_depth
     output_start = len(target_vm.output)
     try:
         checker.check(program)
@@ -419,6 +432,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Expand errors with a plain-language explanation",
     )
     parser.add_argument(
+        "--max-call-depth",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="Stop after N nested function calls (default: 200)",
+    )
+    parser.add_argument(
         "source",
         nargs="?",
         help="Inline source, or a path to a source file (runs by default if the file exists); if omitted, reads stdin or starts REPL",
@@ -447,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
     def cli_interpreter() -> Interpreter:
         interpreter = Interpreter()
         interpreter.print_hook = stream
+        if args.max_call_depth is not None:
+            interpreter.max_call_depth = args.max_call_depth
         return interpreter
 
     def run_streaming(source: str, interpreter: Interpreter) -> str:
@@ -468,6 +490,7 @@ def main(argv: list[str] | None = None) -> int:
                 stream,
                 source_name=source_name,
                 base_dir=base_dir,
+                max_call_depth=args.max_call_depth,
             )
             return ""
         if args.run:
@@ -560,6 +583,8 @@ def main(argv: list[str] | None = None) -> int:
     interpreter = cli_interpreter()
     function_signatures: dict[str, FunctionSignature] = {}
     vm = VM()
+    if args.max_call_depth is not None:
+        vm.max_call_depth = args.max_call_depth
     vm_functions: dict[str, FunctionInfo] = {}
     vm_signatures: dict[str, FunctionSignature] = {}
     explain = args.explain

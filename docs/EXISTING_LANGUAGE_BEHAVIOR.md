@@ -478,7 +478,11 @@ swarna --parse "let x = 1 + 2"
 swarna --emit-bytecode "let x = 1 + 2"
 swarna --run "print(1 + 2)"
 swarna --vm "print(1 + 2)"
+swarna --run --max-call-depth 50 "print(1 + 2)"
 ```
+
+`--max-call-depth N` sets the nested-call limit for `run` and `vm`; the default
+is 200.
 
 A `.sw` file argument runs by default. A non-existent path-like argument
 produces a `file not found` diagnostic instead of being lexed as source. Source
