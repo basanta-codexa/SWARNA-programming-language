@@ -1337,6 +1337,16 @@ class TypeChecker:
                 )
             self._require_builtin_string(name, expr, types, 1)
             return Type.STRING
+        if name == "reverse":
+            list_type = types[0]
+            if list_type is not Type.UNKNOWN and not list_type.is_list:
+                self._error(
+                    f"Function 'reverse' expects a List, got {list_type.label}",
+                    expr.arguments[0].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            return list_type if list_type.is_list else Type.UNKNOWN
         if name == "abs":
             argument_type = types[0]
             if argument_type not in (Type.UNKNOWN, Type.INT, Type.FLOAT):

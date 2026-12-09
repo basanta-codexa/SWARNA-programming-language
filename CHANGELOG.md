@@ -23,6 +23,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   the command. Prefix an intentionally unused name with `_`.
 - `abs` returns the absolute value of an Int or Float.
 - `min` and `max` return the smaller or larger of two numbers.
+- `reverse` returns a new list with the elements in reverse order.
 - `swarna run/vm --max-call-depth N` sets the recursion limit for a run.
 
 ### Fixed

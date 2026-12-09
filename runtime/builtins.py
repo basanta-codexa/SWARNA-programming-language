@@ -153,6 +153,17 @@ def call_builtin(
             parts.append(value)
         return separator.join(parts)
 
+    if name == "reverse":
+        values = arguments[0]
+        if not isinstance(values, list):
+            raise SwarnaTypeError(
+                f"`reverse` expects a List, got {value_type_name(values)}",
+                span,
+                hint=signature.hint,
+                category="type-mismatch",
+            )
+        return list(reversed(values))
+
     if name == "abs":
         return abs(_expect_number(name, arguments, 0, span))
 

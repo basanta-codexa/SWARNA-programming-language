@@ -174,6 +174,28 @@ class TestNumberBuiltins(unittest.TestCase):
             _run_vm(source)
 
 
+class TestListBuiltins(unittest.TestCase):
+    def assert_output(self, source: str, expected: list[str]) -> None:
+        result = run_both_engines(source)
+        self.assertEqual(result.interpreter_output, expected)
+        self.assertEqual(result.vm_output, expected)
+
+    def test_reverse_returns_a_new_list(self):
+        self.assert_output(
+            "let xs = [1, 2, 3] "
+            "let ys = reverse(xs) "
+            "print(ys) "
+            "print(xs)",
+            ["[3, 2, 1]", "[1, 2, 3]"],
+        )
+
+    def test_reverse_rejects_non_list(self):
+        with self.assertRaises(SwarnaSemanticError):
+            _check('print(reverse("abc"))')
+
+
+
+
 class TestFileBuiltins(unittest.TestCase):
     def setUp(self):
         self._temporary = tempfile.TemporaryDirectory()

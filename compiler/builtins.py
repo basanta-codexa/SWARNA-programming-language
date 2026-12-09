@@ -70,6 +70,9 @@ SHARED_BUILTINS: dict[str, BuiltinSignature] = {
     "abs": BuiltinSignature(
         "abs", 1, hint="Pass one Int or Float.",
     ),
+    "reverse": BuiltinSignature(
+        "reverse", 1, hint="Pass a List; the original list is not changed.",
+    ),
     "min": BuiltinSignature(
         "min", 2, hint="Pass two Int or Float values.",
     ),
