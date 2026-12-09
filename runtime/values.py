@@ -69,6 +69,8 @@ class Cell:
 Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue | FunctionValue | Cell
 
 CYCLE_MARKER = "<cycle>"
+MAX_FORMAT_DEPTH = 100
+DEPTH_MARKER = "<deep>"
 
 MAP_MUTATION_MESSAGE = "Cannot change a map while iterating over it"
 MAP_MUTATION_HINT = "Collect the keys first, or build a new map instead."
@@ -293,9 +295,16 @@ def value_type_name(value: Value) -> str:
     return type(value).__name__
 
 
-def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
+def format_value(
+    value: Value,
+    *,
+    _seen: set[int] | None = None,
+    _depth: int = 0,
+) -> str:
     """Format a value for print output, marking cycles instead of recursing."""
 
+    if _depth > MAX_FORMAT_DEPTH:
+        return DEPTH_MARKER
     if value is UNIT:
         return "()"
     if type(value) is bool:
@@ -309,11 +318,18 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
         _seen.add(marker)
         try:
             if isinstance(value, list):
-                return "[" + ", ".join(_format_item(item, _seen) for item in value) + "]"
+                return (
+                    "["
+                    + ", ".join(
+                        _format_item(item, _seen, _depth + 1) for item in value
+                    )
+                    + "]"
+                )
             return (
                 "{"
                 + ", ".join(
-                    f"{_format_item(key, _seen)}: {_format_item(item, _seen)}"
+                    f"{_format_item(key, _seen, _depth + 1)}: "
+                    f"{_format_item(item, _seen, _depth + 1)}"
                     for key, item in value.items()
                 )
                 + "}"
@@ -329,7 +345,7 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
         _seen.add(marker)
         try:
             body = ", ".join(
-                f"{name}: {_format_item(item, _seen)}"
+                f"{name}: {_format_item(item, _seen, _depth + 1)}"
                 for name, item in value.fields.items()
             )
             return f"{display_name(value.name)} {{ {body} }}"
@@ -346,7 +362,7 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
             label = f"{display_name(value.enum_name)}.{value.variant}"
             if value.payload is None:
                 return label
-            return f"{label}({_format_item(value.payload, _seen)})"
+            return f"{label}({_format_item(value.payload, _seen, _depth + 1)})"
         finally:
             _seen.discard(marker)
     if isinstance(value, FunctionValue):
@@ -364,7 +380,12 @@ def format_value(value: Value, *, _seen: set[int] | None = None) -> str:
     return str(value)
 
 
-def format_literal(value: Value, *, _seen: set[int] | None = None) -> str:
+def format_literal(
+    value: Value,
+    *,
+    _seen: set[int] | None = None,
+    _depth: int = 0,
+) -> str:
     """Format a value as source-like text, quoting strings.
 
     Use this in diagnostics, where `Key "missing"` reads better than
@@ -379,8 +400,10 @@ def format_literal(value: Value, *, _seen: set[int] | None = None) -> str:
             .replace("\t", "\\t")
         )
         return f'"{escaped}"'
-    return format_value(value, _seen=_seen)
+    return format_value(value, _seen=_seen, _depth=_depth)
 
 
-def _format_item(value: Value, seen: set[int] | None = None) -> str:
-    return format_literal(value, _seen=seen)
+def _format_item(
+    value: Value, seen: set[int] | None = None, depth: int = 0
+) -> str:
+    return format_literal(value, _seen=seen, _depth=depth)

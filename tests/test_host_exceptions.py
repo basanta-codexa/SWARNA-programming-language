@@ -6,7 +6,7 @@ from unittest.mock import patch
 from compiler.diagnostics import SwarnaRuntimeError, SwarnaSyntaxError
 from compiler.lexer.lexer import Lexer
 from compiler.parser.parser import Parser
-from runtime.values import format_value
+from runtime.values import DEPTH_MARKER, format_value
 from swarna.__main__ import main
 
 
@@ -24,6 +24,14 @@ class TestHostExceptionBoundary(unittest.TestCase):
         with self.assertRaises(SwarnaRuntimeError) as raised:
             format_value(2 ** 15000)
         self.assertIn("too large", raised.exception.message)
+
+    def test_deeply_nested_value_is_formatted_with_a_marker(self):
+        value = 1
+        for _ in range(1000):
+            value = [value]
+        text = format_value(value)
+        self.assertIsInstance(text, str)
+        self.assertIn(DEPTH_MARKER, text)
 
     def test_cli_reports_huge_literal_without_traceback(self):
         stderr = io.StringIO()

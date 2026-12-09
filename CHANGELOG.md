@@ -28,6 +28,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   or short paths.
 - Deeply nested source now reports a syntax error instead of a Python
   `RecursionError` traceback.
+- Printing a very deeply nested value now stops at a `<deep>` marker instead of
+  hitting a Python recursion limit.
 
 ## [0.7.0] - 2026-12-08
 
