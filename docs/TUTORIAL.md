@@ -336,6 +336,7 @@ server for live diagnostics, document symbols, and completion. See
 - `examples/language_tour.sw` — lists, maps, strings, loops, and errors.
 - `examples/generics_tour.sw` — generic functions and structs.
 - `examples/team_averages.sw` — reading a CSV file and computing averages.
+- [Standard library](STDLIB.md) — every built-in function and the `Json` enum.
 - `examples/modules/main.sw` — importing functions and structs from another file.
 - `examples/report/main.sw` — reading CSV, summarizing data with a module, and
   writing JSON.

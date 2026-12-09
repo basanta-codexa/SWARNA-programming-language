@@ -31,6 +31,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `min` and `max` return the smaller or larger of two numbers.
 - `reverse` returns a new list with the elements in reverse order.
 - `swarna run/vm --max-call-depth N` sets the recursion limit for a run.
+- `docs/STDLIB.md` documents every built-in function and the `Json` enum.
 
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the

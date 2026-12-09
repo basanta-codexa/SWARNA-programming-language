@@ -63,6 +63,7 @@ print(average(readings))
 ## Documentation
 
 - [Tutorial](docs/TUTORIAL.md)
+- [Standard library](docs/STDLIB.md)
 - [Language design principles](docs/DESIGN_PRINCIPLES.md)
 - [Source modules](docs/MODULES.md)
 - [Install guide](docs/INSTALL.md)
