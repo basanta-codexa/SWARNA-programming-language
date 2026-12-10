@@ -3,7 +3,7 @@ from dataclasses import replace
 from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, ImportStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
 from compiler.builtins import BUILTIN_ENUM_NAMES
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
+from compiler.lexer.lexer import ESCAPE_SEQUENCES, Lexer
 from compiler.lexer.tokens import TokenType
 
 
@@ -1173,6 +1173,10 @@ class Parser:
             token = self.current
             self._advance()
             return StringLiteral(token.value, span=token.span)
+        if self.current.type == TokenType.INTERPOLATED_STRING:
+            token = self.current
+            self._advance()
+            return self._build_interpolation(token)
         if self.current.type == TokenType.KEYWORD_TRUE:
             token = self.current
             self._advance()
@@ -1228,6 +1232,132 @@ class Parser:
             self.current.span,
             hint="Expected a literal, list, name, function call, or parenthesized expression.",
         )
+
+    def _build_interpolation(self, token) -> Expression:
+        """Turn `$"...{expr}..."` into a concatenation of literals and `str(expr)`."""
+
+        raw = token.value
+        content_column = token.column + 2
+        parts: list[Expression] = []
+        literal: list[str] = []
+
+        def flush() -> None:
+            if literal:
+                parts.append(StringLiteral("".join(literal), span=token.span))
+                literal.clear()
+
+        index = 0
+        while index < len(raw):
+            char = raw[index]
+            if char == "\\":
+                if index + 1 >= len(raw):
+                    raise SwarnaSyntaxError(
+                        "Unterminated escape sequence",
+                        token.span,
+                        hint='Use \\", \\\\, \\n, or \\t.',
+                    )
+                escape = raw[index + 1]
+                if escape not in ESCAPE_SEQUENCES:
+                    raise SwarnaSyntaxError(
+                        f"Unknown escape sequence '\\{escape}'",
+                        token.span,
+                        hint='Use \\", \\\\, \\n, or \\t.',
+                    )
+                literal.append(ESCAPE_SEQUENCES[escape])
+                index += 2
+                continue
+            if char == "{":
+                if index + 1 < len(raw) and raw[index + 1] == "{":
+                    literal.append("{")
+                    index += 2
+                    continue
+                flush()
+                end = self._interpolation_end(raw, index)
+                if end is None:
+                    raise SwarnaSyntaxError(
+                        "Unclosed '{' in interpolated string",
+                        token.span,
+                        hint="Close the expression with `}`, or use `{{` for a literal brace.",
+                    )
+                fragment = raw[index + 1 : end]
+                if not fragment.strip():
+                    raise SwarnaSyntaxError(
+                        "Empty expression in interpolated string",
+                        token.span,
+                        hint="Put a value between the braces, as in `$\"{name}\"`.",
+                    )
+                parts.append(
+                    CallExpression(
+                        callee=Identifier("str", span=token.span),
+                        arguments=[self._parse_interpolation_fragment(fragment, token, content_column + index + 1)],
+                        span=token.span,
+                    )
+                )
+                index = end + 1
+                continue
+            if char == "}":
+                if index + 1 < len(raw) and raw[index + 1] == "}":
+                    literal.append("}")
+                    index += 2
+                    continue
+                raise SwarnaSyntaxError(
+                    "Unmatched '}' in interpolated string",
+                    token.span,
+                    hint="Use `}}` for a literal brace, or remove it.",
+                )
+            literal.append(char)
+            index += 1
+        flush()
+
+        if not parts:
+            return StringLiteral("", span=token.span)
+        if len(parts) == 1:
+            return parts[0]
+        node = parts[0]
+        for part in parts[1:]:
+            node = BinaryExpression(left=node, operator="+", right=part, span=token.span)
+        return node
+
+    @staticmethod
+    def _interpolation_end(raw: str, start: int) -> int | None:
+        """Find the `}` matching the `{` at ``start``, skipping string literals."""
+
+        depth = 1
+        in_string = False
+        index = start + 1
+        while index < len(raw):
+            char = raw[index]
+            if in_string:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == '"':
+                    in_string = False
+                index += 1
+                continue
+            if char == '"':
+                in_string = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    return index
+            index += 1
+        return None
+
+    def _parse_interpolation_fragment(self, fragment: str, token, column: int) -> Expression:
+        nested = Parser(
+            Lexer(fragment, token.source_name, line=token.line, column=column)
+        )
+        expression = nested.parse_expression()
+        if nested.current.type != TokenType.EOF:
+            raise SwarnaSyntaxError(
+                "Unexpected text in interpolated expression",
+                nested.current.span,
+                hint="Keep each `{...}` to a single expression.",
+            )
+        return expression
 
     def parse_list_literal(self) -> ListLiteral:
         lbracket_token = self.current

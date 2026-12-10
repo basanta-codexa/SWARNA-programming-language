@@ -46,6 +46,7 @@ class TokenType(Enum):
     INTEGER = auto()
     FLOAT = auto()
     STRING = auto()
+    INTERPOLATED_STRING = auto()
     PLUS = auto()
     MINUS = auto()
     STAR = auto()

@@ -77,6 +77,16 @@ String literals are double-quoted and cannot span physical lines. Use `\n` for
 a newline. Supported escapes are `\"`, `\\`, `\n`, and `\t`; unknown escapes
 are syntax errors.
 
+`$"..."` is an interpolated string: `{expression}` inserts `str(expression)`,
+and `{{` / `}}` produce literal braces. The expression may call functions and
+include string literals:
+
+```swarna
+let name = "Ada"
+print($"Hello, {name}! {upper(name)}")
+print($"{{name}} stays literal")
+```
+
 ```swarna
 print("line one\nline two")
 ```

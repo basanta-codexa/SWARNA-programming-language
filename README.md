@@ -183,7 +183,7 @@ tradeoffs.
 
 ## Known limitations
 
-- No type aliases, string interpolation, or concurrency.
+- No type aliases or concurrency.
 - Modules are flat sibling files. Subdirectories, packages, aliases,
   re-exports, and qualified access such as `math.square(3)` are not supported.
   The REPL does not resolve imports yet. The language server resolves sibling

@@ -159,6 +159,18 @@ print(upper(text), lower(text))
 print(contains(text, "WAR"))
 ```
 
+`$"..."` builds a string from text and expressions. Values are converted with
+`str`, so numbers and booleans need no manual cast:
+
+```swarna
+let name = "Ada"
+let score = 92
+print($"Hello, {name}! You scored {score}.")
+print($"Total: {1 + 2 * 3}")
+```
+
+Use `{{` and `}}` for literal braces: `$"{{name}} is {name}"`.
+
 Lists can be concatenated with `+`, and `append` adds an item to a `let` list:
 
 ```swarna
@@ -345,7 +357,7 @@ let rows = read_csv("scores.csv", { name: String, team: String, score: Float })
 print(rows.group_by("team").mean("score"))   # {"Blue": 90.0, "Red": 82.0}
 print(rows.sort_by("score", true)[0].name)   # best score first
 for row in rows {
-    print(row.name + ": " + str(row.score))
+    print($"{row.name}: {row.score}")
 }
 ```
 

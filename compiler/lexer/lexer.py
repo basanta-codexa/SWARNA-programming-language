@@ -6,14 +6,22 @@ from compiler.lexer.tokens import Token, TokenType
 
 IDENTIFIER_HINT = "Use only A-Z, a-z, 0-9, and underscore in names."
 
+ESCAPE_SEQUENCES = {'"': '"', "\\": "\\", "n": "\n", "t": "\t"}
+
 
 class Lexer:
-    def __init__(self, source: str, source_name: str | None = None):
+    def __init__(
+        self,
+        source: str,
+        source_name: str | None = None,
+        line: int = 1,
+        column: int = 1,
+    ):
         self.source = source
         self.source_name = source_name
         self.position = 0
-        self.line = 1
-        self.column = 1
+        self.line = line
+        self.column = column
         self.current_char = source[0] if source else None
 
     def advance(self) -> None:
@@ -72,7 +80,7 @@ class Lexer:
                         SourceSpan(start_line, start_column, 1),
                         hint='Add a closing double quote (") before the end of the line.',
                     )
-                escapes = {'"': '"', "\\": "\\", "n": "\n", "t": "\t"}
+                escapes = ESCAPE_SEQUENCES
                 if self.current_char not in escapes:
                     raise SwarnaSyntaxError(
                         f"Unknown escape sequence '\\{self.current_char}'",
@@ -98,6 +106,77 @@ class Lexer:
             )
         self.advance()  # closing quote
         return "".join(chars)
+
+    def _read_interpolated_string(self) -> str:
+        """Read `$"..."`, returning the raw text between the quotes.
+
+        Escapes and `{...}` expressions are kept for the parser, which turns
+        them into a concatenation. Braces inside an embedded string literal do
+        not count, so `$"{replace(name, "a", "b")}"` is read as one string.
+        """
+
+        start_line, start_column = self.line, self.column
+        self.advance()  # '$'
+        self.advance()  # opening quote
+        chars: list[str] = []
+        depth = 0
+        in_string = False
+        while self.current_char is not None:
+            char = self.current_char
+            if char in ("\n", "\r"):
+                raise SwarnaSyntaxError(
+                    "Interpolated string cannot span lines",
+                    SourceSpan(start_line, start_column, 1),
+                    hint="Keep it on one line, or build the text with `+`.",
+                )
+            if depth == 0:
+                if char == "\\":
+                    self.advance()
+                    if self.current_char is None:
+                        raise SwarnaSyntaxError(
+                            "Unterminated string literal",
+                            SourceSpan(start_line, start_column, 1),
+                            hint='Add a closing double quote (") before the end of the line.',
+                        )
+                    if self.current_char not in ESCAPE_SEQUENCES:
+                        raise SwarnaSyntaxError(
+                            f"Unknown escape sequence '\\{self.current_char}'",
+                            SourceSpan(self.line, self.column, 1),
+                            hint='Use \\", \\\\, \\n, or \\t.',
+                        )
+                    chars.append("\\")
+                    chars.append(self.current_char)
+                    self.advance()
+                    continue
+                if char == '"':
+                    self.advance()  # closing quote
+                    return "".join(chars)
+                if char == "{":
+                    depth += 1
+                chars.append(char)
+                self.advance()
+                continue
+            if char == "\\":
+                chars.append(char)
+                self.advance()
+                if self.current_char is not None:
+                    chars.append(self.current_char)
+                    self.advance()
+                continue
+            if char == '"':
+                in_string = not in_string
+            elif not in_string:
+                if char == "{":
+                    depth += 1
+                elif char == "}":
+                    depth -= 1
+            chars.append(char)
+            self.advance()
+        raise SwarnaSyntaxError(
+            "Unterminated string literal",
+            SourceSpan(start_line, start_column, 1),
+            hint='Add a closing double quote (") before the end of the line.',
+        )
 
     def _peek(self) -> str | None:
         nxt = self.position + 1
@@ -188,6 +267,24 @@ class Lexer:
         if ch.isdigit():
             tok_type, value = self._read_number()
             return Token(tok_type, value, line, column)
+
+        if ch == "$":
+            if self._peek() != '"':
+                raise SwarnaSyntaxError(
+                    "Unexpected character '$'",
+                    SourceSpan(line, column, 1),
+                    hint='Start an interpolated string with $"...".',
+                )
+            start_position = self.position
+            value = self._read_interpolated_string()
+            source_length = self.position - start_position
+            return Token(
+                TokenType.INTERPOLATED_STRING,
+                value,
+                line,
+                column,
+                source_length=source_length,
+            )
 
         if ch == '"':
             start_position = self.position

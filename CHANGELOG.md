@@ -13,6 +13,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   replaces a hand-written map-and-loop summary.
 - `+=`, `-=`, `*=`, `/=`, `//=`, and `%=` update a name, index, or field in
   place, so `count += 1` no longer needs to spell out the target twice.
+- `$"...{expression}..."` interpolates values into a string, converting them
+  with `str` automatically.
 
 ### Changed
 - The bytecode VM now handles calls, arithmetic, comparisons, jumps, and
