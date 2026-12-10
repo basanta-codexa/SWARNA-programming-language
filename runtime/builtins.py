@@ -13,6 +13,8 @@ from typing import Any
 
 from compiler.builtins import SHARED_BUILTINS
 from compiler.diagnostics import SourceSpan, SwarnaRuntimeError, SwarnaTypeError
+from runtime.csv import write_csv_data
+from runtime.dates import add_days, days_between, format_date, parse_date, today_text
 from runtime.files import append_text_file, path_exists, write_text_file
 from runtime.json_support import parse_json_text, to_json_text
 from runtime.values import UNIT, Value, value_type_name
@@ -202,6 +204,43 @@ def call_builtin(
 
     if name == "to_json":
         return to_json_text(arguments[0], span)
+
+    if name == "write_csv":
+        path = _expect_string(name, arguments, 0, span)
+        columns = arguments[2] if len(arguments) == 3 else None
+        text = write_csv_data(arguments[1], columns, span)
+        write_text_file(path, text, span)
+        return UNIT
+
+    if name == "today":
+        return today_text()
+
+    if name == "parse_date":
+        text = _expect_string(name, arguments, 0, span)
+        return parse_date(text, span).strftime("%Y-%m-%d")
+
+    if name == "add_days":
+        text = _expect_string(name, arguments, 0, span)
+        days = arguments[1]
+        if type(days) is not int:
+            raise SwarnaTypeError(
+                f"`add_days` expects an Int for argument 2, "
+                f"got {value_type_name(days)}",
+                span,
+                hint=signature.hint,
+                category="type-mismatch",
+            )
+        return add_days(text, days, span)
+
+    if name == "days_between":
+        start = _expect_string(name, arguments, 0, span)
+        end = _expect_string(name, arguments, 1, span)
+        return days_between(start, end, span)
+
+    if name == "format_date":
+        text = _expect_string(name, arguments, 0, span)
+        pattern = _expect_string(name, arguments, 1, span)
+        return format_date(text, pattern, span)
 
     raise SwarnaRuntimeError(
         f"Unknown built-in '{name}'",

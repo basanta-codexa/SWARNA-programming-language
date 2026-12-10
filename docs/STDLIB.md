@@ -98,10 +98,31 @@ print(rows.sort_by("score", true)[0].name)
 | `read_file` | `read_file(path: String) -> String` | Reads a whole file as text. |
 | `read_csv` | `read_csv(path: String, schema: { name: Type, ... }) -> List[Map[String, T]]` | Reads a CSV file with a header row and converts each cell to the schema type (`Int`, `Float`, `String`, or `Bool`). |
 | `write_file` | `write_file(path: String, text: String)` | Creates or replaces a file. |
+| `write_csv` | `write_csv(path: String, rows: List[Map[String, T]], columns: List[String] = ...)` | Writes a header and one line per row. The header comes from the first row unless `columns` is passed. Values may be `String`, `Int`, `Float`, or `Bool`; commas, quotes, and newlines are escaped. |
 | `append_file` | `append_file(path: String, text: String)` | Adds to the end of a file. |
 | `exists` | `exists(path: String) -> Bool` | |
 
 File errors are runtime errors with a stable code, not crashes.
+
+## Dates
+
+Dates are ISO-8601 strings (`YYYY-MM-DD`), so `==`, `<`, and `sort_by` already
+work on them. These functions validate input and handle calendar arithmetic:
+
+| Function | Signature | Notes |
+| --- | --- | --- |
+| `today` | `today() -> String` | Today's local date. |
+| `parse_date` | `parse_date(text: String) -> String` | Validates `YYYY-MM-DD` and returns it unchanged. |
+| `add_days` | `add_days(date: String, days: Int) -> String` | Adds or subtracts whole days across months and years. |
+| `days_between` | `days_between(start: String, end: String) -> Int` | Signed difference in days. |
+| `format_date` | `format_date(date: String, pattern: String) -> String` | Formats with `strftime` patterns such as `%d %B %Y`. |
+
+```swarna
+print(today())                                   # 2026-12-10
+print(add_days("2026-12-10", 5))                 # 2026-12-15
+print(days_between("2026-12-01", "2026-12-10"))  # 9
+print(format_date("2026-12-10", "%d %B %Y"))     # 10 December 2026
+```
 
 ## JSON
 

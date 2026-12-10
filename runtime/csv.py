@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass
 
 from compiler.diagnostics import SourceSpan, SwarnaRuntimeError
-from runtime.values import Value
+from runtime.values import Value, format_value
 
 
 COLUMN_TYPES = frozenset({"Int", "Float", "String", "Bool"})
@@ -279,6 +279,105 @@ def _convert_field(
         source=text,
         source_name=path,
     )
+
+
+def write_csv_data(
+    rows: object,
+    columns: object,
+    span: SourceSpan | None,
+) -> str:
+    """Serialize row maps as CSV text with a header row.
+
+    ``columns`` may be ``None``, in which case the first row's keys set the
+    order. Values must be strings, numbers, or booleans; anything else is a
+    diagnostic instead of a surprising repr.
+    """
+
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise SwarnaRuntimeError(
+            "`write_csv` expects a List of rows",
+            span,
+            hint="Pass the list returned by `read_csv`, or a list of maps.",
+            category="type-mismatch",
+        )
+
+    if columns is None:
+        if not rows:
+            raise SwarnaRuntimeError(
+                "`write_csv` needs a column list when there are no rows",
+                span,
+                hint='Pass columns as a third argument, as in `write_csv("out.csv", [], ["name"])`.',
+                category="type-mismatch",
+            )
+        columns = list(rows[0])
+        inferred = True
+    else:
+        inferred = False
+    if not isinstance(columns, list) or any(type(column) is not str for column in columns):
+        raise SwarnaRuntimeError(
+            "`write_csv` expects the column list to be a List[String]",
+            span,
+            hint='Write columns as `["name", "score"]`.',
+            category="type-mismatch",
+        )
+    if not columns:
+        raise SwarnaRuntimeError(
+            "`write_csv` needs at least one column",
+            span,
+            hint="Pass a column name in the list.",
+            category="type-mismatch",
+        )
+    if len(set(columns)) != len(columns):
+        raise SwarnaRuntimeError(
+            "`write_csv` column list repeats a name",
+            span,
+            hint="Give each column a unique name.",
+            category="type-mismatch",
+        )
+
+    expected = set(columns)
+    lines = [",".join(_escape_field(column) for column in columns)]
+    for row in rows:
+        missing = [column for column in columns if column not in row]
+        if missing:
+            raise SwarnaRuntimeError(
+                f"Row is missing column {_quoted(missing[0])}",
+                span,
+                hint=f"Give every row the columns {', '.join(columns)}.",
+                category="unknown-field",
+            )
+        extra = [key for key in row if key not in expected]
+        if extra and inferred:
+            raise SwarnaRuntimeError(
+                f"Row has unexpected column {_quoted(extra[0])}",
+                span,
+                hint="Give every row the same columns, or pass the columns you want.",
+                category="unknown-field",
+            )
+        fields = [_csv_value(row[column], column, span) for column in columns]
+        lines.append(",".join(_escape_field(field) for field in fields))
+    return "\n".join(lines) + "\n"
+
+
+def _csv_value(value: Value, column: str, span: SourceSpan | None) -> str:
+    if type(value) is str:
+        return value
+    if type(value) is bool:
+        return "true" if value else "false"
+    if type(value) is int or type(value) is float:
+        return format_value(value)
+    raise SwarnaRuntimeError(
+        f"Column {_quoted(column)} holds a value that CSV cannot store",
+        span,
+        hint="Use String, Int, Float, or Bool values in a row.",
+        category="type-mismatch",
+    )
+
+
+def _escape_field(text: str) -> str:
+    if any(char in text for char in ',"\r\n') or text != text.strip():
+        return '"' + text.replace('"', '""') + '"'
+    return text
 
 
 def _quoted(text: str) -> str:

@@ -311,7 +311,20 @@ write_file("notes.txt", "first\n")
 append_file("notes.txt", "second\n")
 print(exists("notes.txt"))
 print(trim(read_file("notes.txt")))
+
+write_csv("notes.csv", [{ "note": "first" }, { "note": "second" }])
+print(read_file("notes.csv"))
+
+print(today())
+print(add_days("2026-12-10", 5))
+print(days_between("2026-12-01", "2026-12-10"))
+print(format_date("2026-12-10", "%d %B %Y"))
 ```
+
+`write_csv` writes a header from the first row, or from a column list you pass
+as the third argument. Dates are `YYYY-MM-DD` strings, so they compare and sort
+like text; `today`, `add_days`, `days_between`, and `format_date` handle the
+calendar work.
 
 JSON is represented by the built-in `Json` enum:
 

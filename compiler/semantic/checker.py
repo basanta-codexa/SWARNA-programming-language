@@ -1405,6 +1405,61 @@ class TypeChecker:
                     category="type-mismatch",
                 )
             return Type.STRING
+        if name == "write_csv":
+            self._require_builtin_string(name, expr, types, 0)
+            rows_type = types[1]
+            if rows_type is not Type.UNKNOWN and not (
+                rows_type.is_list
+                and (
+                    rows_type.element_type.is_map
+                    or rows_type.element_type is Type.UNKNOWN
+                )
+            ):
+                self._error(
+                    f"Function 'write_csv' expects a List of rows, "
+                    f"got {rows_type.label}",
+                    expr.arguments[1].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            if len(types) == 3:
+                columns_type = types[2]
+                valid_columns = columns_type.is_list and (
+                    columns_type.element_type in (Type.STRING, Type.UNKNOWN)
+                )
+                if columns_type is not Type.UNKNOWN and not valid_columns:
+                    self._error(
+                        f"Function 'write_csv' expects a List[String] of columns, "
+                        f"got {columns_type.label}",
+                        expr.arguments[2].span,
+                        signature.hint,
+                        category="type-mismatch",
+                    )
+            return Type.UNIT
+        if name == "today":
+            return Type.STRING
+        if name == "parse_date":
+            self._require_builtin_string(name, expr, types, 0)
+            return Type.STRING
+        if name == "add_days":
+            self._require_builtin_string(name, expr, types, 0)
+            if types[1] not in (Type.INT, Type.UNKNOWN):
+                self._error(
+                    f"Function 'add_days' expects an Int for argument 2, "
+                    f"got {types[1].label}",
+                    expr.arguments[1].span,
+                    signature.hint,
+                    category="type-mismatch",
+                )
+            return Type.STRING
+        if name == "days_between":
+            self._require_builtin_string(name, expr, types, 0)
+            self._require_builtin_string(name, expr, types, 1)
+            return Type.INT
+        if name == "format_date":
+            self._require_builtin_string(name, expr, types, 0)
+            self._require_builtin_string(name, expr, types, 1)
+            return Type.STRING
 
         self._error(
             f"Unsupported built-in '{name}'",

@@ -15,6 +15,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   place, so `count += 1` no longer needs to spell out the target twice.
 - `$"...{expression}..."` interpolates values into a string, converting them
   with `str` automatically.
+- `write_csv(path, rows, columns?)` writes table rows with a header and proper
+  quoting, and `today`, `parse_date`, `add_days`, `days_between`, and
+  `format_date` handle ISO dates as `YYYY-MM-DD` strings.
 
 ### Changed
 - The bytecode VM now handles calls, arithmetic, comparisons, jumps, and

@@ -97,6 +97,27 @@ SHARED_BUILTINS: dict[str, BuiltinSignature] = {
     "to_json": BuiltinSignature(
         "to_json", 1, hint="Pass a Json value.",
     ),
+    "write_csv": BuiltinSignature(
+        "write_csv",
+        2,
+        maximum=3,
+        hint="Pass a path, a list of row maps, and optionally the column order.",
+    ),
+    "today": BuiltinSignature(
+        "today", 0, hint="Call `today()` with no arguments.",
+    ),
+    "parse_date": BuiltinSignature(
+        "parse_date", 1, hint='Pass a date as "YYYY-MM-DD".',
+    ),
+    "add_days": BuiltinSignature(
+        "add_days", 2, hint='Pass a date as "YYYY-MM-DD" and a whole number of days.',
+    ),
+    "days_between": BuiltinSignature(
+        "days_between", 2, hint="Pass a start date and an end date.",
+    ),
+    "format_date": BuiltinSignature(
+        "format_date", 2, hint="Pass a date and a strftime-style pattern.",
+    ),
 }
 
 
