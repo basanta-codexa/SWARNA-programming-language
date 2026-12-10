@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SWARNA playground</title>
+  <meta name="description" content="Try SWARNA in your browser. Edit a program, run it, and see a diagnostic that points at the exact CSV cell.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <a class="wordmark" href="https://github.com/basanta-codexa/SWARNA-programming-language">SWARNA</a>
+      <span class="tagline">a small language with errors that point at the problem</span>
+    </div>
+    <nav class="links">
+      <a href="https://github.com/basanta-codexa/SWARNA-programming-language">GitHub</a>
+      <a href="https://github.com/basanta-codexa/SWARNA-programming-language/blob/main/docs/TUTORIAL.md">Tutorial</a>
+      <a href="https://github.com/basanta-codexa/SWARNA-programming-language/blob/main/docs/STDLIB.md">Standard library</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="workbench" aria-label="Playground">
+      <div class="toolbar">
+        <div class="examples" role="group" aria-label="Examples">
+          <button type="button" class="example" data-example="csv">Bad CSV cell</button>
+          <button type="button" class="example" data-example="table">Team averages</button>
+          <button type="button" class="example" data-example="dates">Dates</button>
+          <button type="button" class="example" data-example="hello">Hello</button>
+        </div>
+        <div class="actions">
+          <label class="engine">Engine
+            <select id="engine">
+              <option value="interpreter">Interpreter</option>
+              <option value="vm">Bytecode VM</option>
+            </select>
+          </label>
+          <button type="button" id="run" class="run" disabled>Run <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+        </div>
+      </div>
+
+      <p id="status" class="status" role="status">Loading the Python runtime…</p>
+
+      <div class="panes">
+        <div class="pane">
+          <div class="pane-title">program.sw</div>
+          <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off">Loading…</textarea>
+        </div>
+        <div class="pane">
+          <div class="pane-title">output</div>
+          <pre id="output" class="output" aria-live="polite"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="notes" aria-label="About this demo">
+      <h1>See the error before you install anything.</h1>
+      <p>
+        This page runs the real SWARNA interpreter and bytecode VM through
+        <a href="https://pyodide.org/">Pyodide</a>, so the diagnostic below is
+        the one the command line prints.
+      </p>
+      <p>
+        The first example reads a CSV where one score is
+        <code>not-a-score</code>. Press <strong>Run</strong> to see the error
+        point at that cell, then replace it with a number and run again.
+      </p>
+      <p class="fine-print">
+        Everything happens in your browser. Nothing is uploaded, and the page
+        works without the SWARNA toolchain installed.
+      </p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

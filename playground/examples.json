@@ -1,0 +1,6 @@
+{
+  "csv": "write_file(\"scores.csv\", \"name,team,score\\nAda,Blue,88\\nGrace,Blue,92\\nLinus,Red,not-a-score\\nMargaret,Red,85\\n\")\n\nlet rows = read_csv(\"scores.csv\", { name: String, team: String, score: Float })\nfor row in rows {\n    print($\"{row.name}: {row.score}\")\n}\n",
+  "table": "write_file(\"scores.csv\", \"name,team,score\\nAda,Blue,88\\nGrace,Blue,92\\nLinus,Red,79\\nMargaret,Red,85\\n\")\n\nlet rows = read_csv(\"scores.csv\", { name: String, team: String, score: Float })\nprint(rows.group_by(\"team\").mean(\"score\"))\nfor row in rows.sort_by(\"score\", true) {\n    print($\"{row.name} ({row.team}): {row.score}\")\n}\n",
+  "dates": "let start = \"2026-12-01\"\nlet end = add_days(start, 10)\nprint($\"{start} to {end} is {days_between(start, end)} days\")\nprint(format_date(end, \"%d %B %Y\"))\nprint(today())\n",
+  "hello": "let name = \"Ada\"\nlet score = 92\nprint($\"Hello, {name}! You scored {score}.\")\nprint($\"Next year: {score + 8}\")\n"
+}

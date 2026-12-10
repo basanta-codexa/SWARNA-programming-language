@@ -13,6 +13,12 @@ lexer, parser, type checker, runtime values, and diagnostics.
 > [Known limitations](#known-limitations) before relying on it for important
 > work.
 
+## Try it in the browser
+
+The [Pyodide playground](playground/README.md) runs the same checker and both
+engines in a browser tab. It needs no install; serve the folder with
+`python -m http.server -d playground` and open `http://localhost:8000`.
+
 ## Quick start
 
 Install SWARNA using the [install instructions](#installation), then save this

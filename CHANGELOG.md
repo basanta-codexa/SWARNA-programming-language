@@ -18,6 +18,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `write_csv(path, rows, columns?)` writes table rows with a header and proper
   quoting, and `today`, `parse_date`, `add_days`, `days_between`, and
   `format_date` handle ISO dates as `YYYY-MM-DD` strings.
+- `playground/` is a static Pyodide page that runs the real checker and both
+  engines in a browser, including a bad-CSV-cell demo.
 
 ### Changed
 - The bytecode VM now handles calls, arithmetic, comparisons, jumps, and
