@@ -7,12 +7,21 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-10
-
 ### Added
 - Map rows support field access (`row.score`), and rows from `read_csv` support
   `group_by`, `sort_by`, `sum_by`, and `mean`, so `rows.group_by("team").mean("score")`
   replaces a hand-written map-and-loop summary.
+- `+=`, `-=`, `*=`, `/=`, `//=`, and `%=` update a name, index, or field in
+  place, so `count += 1` no longer needs to spell out the target twice.
+
+### Changed
+- The bytecode VM now handles calls, arithmetic, comparisons, jumps, and
+  returns before the general opcode chain, roughly halving the cost of
+  recursive calls such as `fib(24)`.
+
+## [0.8.0] - 2026-12-10
+
+### Added
 - `SHA256SUMS` is generated for every release asset.
 - Completion offers the public names an open file imports from sibling
   modules, including names pulled in by `from module import *`.
@@ -39,11 +48,6 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `docs/STDLIB.md` documents every built-in function and the `Json` enum.
 - `docs/ERROR_CODES.md` lists every stable diagnostic code; a test keeps the
   list complete.
-
-### Changed
-- The bytecode VM now handles calls, arithmetic, comparisons, jumps, and
-  returns before the general opcode chain, roughly halving the cost of
-  recursive calls such as `fib(24)`.
 
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the

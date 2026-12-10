@@ -244,21 +244,43 @@ class Lexer:
             return Token(TokenType.GT, ">", line, column)
         if ch == "/":
             self.advance()
+            if self.current_char == "=":
+                self.advance()
+                return Token(TokenType.SLASH_EQUAL, "/=", line, column)
             if self.current_char == "/":
                 self.advance()
+                if self.current_char == "=":
+                    self.advance()
+                    return Token(TokenType.SLASHSLASH_EQUAL, "//=", line, column)
                 return Token(TokenType.SLASHSLASH, "//", line, column)
             return Token(TokenType.SLASH, "/", line, column)
         if ch == "-":
             self.advance()
+            if self.current_char == "=":
+                self.advance()
+                return Token(TokenType.MINUS_EQUAL, "-=", line, column)
             if self.current_char == ">":
                 self.advance()
                 return Token(TokenType.ARROW, "->", line, column)
             return Token(TokenType.MINUS, "-", line, column)
+        if ch in ("+", "*", "%"):
+            self.advance()
+            if self.current_char == "=":
+                self.advance()
+                compound = {
+                    "+": TokenType.PLUS_EQUAL,
+                    "*": TokenType.STAR_EQUAL,
+                    "%": TokenType.PERCENT_EQUAL,
+                }[ch]
+                return Token(compound, ch + "=", line, column)
+            plain = {
+                "+": TokenType.PLUS,
+                "*": TokenType.STAR,
+                "%": TokenType.PERCENT,
+            }[ch]
+            return Token(plain, ch, line, column)
 
         single_char = {
-            "+": TokenType.PLUS,
-            "*": TokenType.STAR,
-            "%": TokenType.PERCENT,
             "(": TokenType.LPAREN,
             ")": TokenType.RPAREN,
             "{": TokenType.LBRACE,

@@ -95,16 +95,20 @@ Loops are statements:
 ```swarna
 let total = 0
 for n in [1, 2, 3, 4] {
-    total = total + n
+    total += n
 }
 print(total)
 
 let countdown = 3
 while countdown > 0 {
     print(countdown)
-    countdown = countdown - 1
+    countdown -= 1
 }
 ```
+
+`+=`, `-=`, `*=`, `/=`, `//=`, and `%=` update a name, an index, or a
+field in place, so counters and accumulators do not need to repeat the target:
+`count += 1` is shorthand for `count = count + 1`.
 
 `break` exits a loop and `continue` skips to the next iteration.
 

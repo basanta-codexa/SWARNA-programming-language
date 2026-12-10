@@ -135,10 +135,15 @@ sites are checked, including forward and mutual references.
 ```swarna
 let count = 1
 count = count + 1
+count += 1          # same as count = count + 1
 
 const limit = 10
 limit = 11  # semantic error
 ```
+
+Compound assignment works for `+=`, `-=`, `*=`, `/=`, `//=`, and `%=` on a
+name, an index, or a field. It is shorthand for reading the target, applying
+the operator, and assigning the result back.
 
 Function bodies run in a local environment copied from top-level bindings.
 Local declarations do not leak. Assignment to a top-level name inside a

@@ -18,6 +18,16 @@ COMPARISON_TOKENS = frozenset(
     }
 )
 
+# `target op= value` is shorthand for `target = target op value`.
+COMPOUND_ASSIGNMENTS = {
+    TokenType.PLUS_EQUAL: "+",
+    TokenType.MINUS_EQUAL: "-",
+    TokenType.STAR_EQUAL: "*",
+    TokenType.SLASH_EQUAL: "/",
+    TokenType.SLASHSLASH_EQUAL: "//",
+    TokenType.PERCENT_EQUAL: "%",
+}
+
 
 class Parser:
     def __init__(
@@ -230,13 +240,23 @@ class Parser:
                 expr = self.parse_index(expr)
             else:
                 expr = self.parse_field_access(expr)
-        if self.current.type == TokenType.EQUAL:
-            self._expect(
-                TokenType.EQUAL,
-                "Expected '=' in assignment",
-                hint="Assignments use `name = value`, `values[i] = value`, or `value.field = value`.",
-            )
-            value = self.parse_expression()
+        compound = COMPOUND_ASSIGNMENTS.get(self.current.type)
+        if self.current.type == TokenType.EQUAL or compound is not None:
+            if compound is not None:
+                self._advance()
+                value: Expression = BinaryExpression(
+                    left=expr,
+                    operator=compound,
+                    right=self.parse_expression(),
+                    span=name_token.span,
+                )
+            else:
+                self._expect(
+                    TokenType.EQUAL,
+                    "Expected '=' in assignment",
+                    hint="Assignments use `name = value`, `name += value`, `values[i] = value`, or `value.field = value`.",
+                )
+                value = self.parse_expression()
             if isinstance(expr, Identifier):
                 return AssignmentStatement(name=expr, value=value, span=name_token.span)
             if isinstance(expr, IndexExpression):
@@ -907,10 +927,25 @@ class Parser:
                 statements.append(self.parse_print_statement())
             else:
                 expr = self.parse_expression()
-                if self.current.type == TokenType.EQUAL:
-                    if isinstance(expr, IndexExpression):
-                        self._advance()
+                compound = COMPOUND_ASSIGNMENTS.get(self.current.type)
+                if self.current.type == TokenType.EQUAL or compound is not None:
+                    if not isinstance(expr, (Identifier, IndexExpression)):
+                        raise SwarnaSyntaxError(
+                            "Invalid assignment target",
+                            expr.span,
+                            hint="Assignments must target a name, as in `name = value`.",
+                        )
+                    self._advance()
+                    if compound is not None:
+                        value = BinaryExpression(
+                            left=expr,
+                            operator=compound,
+                            right=self.parse_expression(),
+                            span=expr.span,
+                        )
+                    else:
                         value = self.parse_expression()
+                    if isinstance(expr, IndexExpression):
                         statements.append(
                             IndexAssignmentStatement(
                                 target=expr, value=value, span=expr.span
@@ -919,14 +954,6 @@ class Parser:
                         while self.current.type == TokenType.SEMICOLON:
                             self._advance()
                         continue
-                    if not isinstance(expr, Identifier):
-                        raise SwarnaSyntaxError(
-                            "Invalid assignment target",
-                            expr.span,
-                            hint="Assignments must target a name, as in `name = value`.",
-                        )
-                    self._advance()
-                    value = self.parse_expression()
                     statements.append(
                         AssignmentStatement(name=expr, value=value, span=expr.span)
                     )
