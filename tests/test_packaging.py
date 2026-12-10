@@ -22,6 +22,13 @@ class TestPackaging(unittest.TestCase):
         self.assertIsNone(re.search(r'(?m)^version\s*=\s*"', text))
         self.assertTrue(re.fullmatch(r"\d+\.\d+\.\d+", swarna.__version__))
 
+    def test_changelog_records_the_current_version(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertRegex(
+            changelog,
+            rf"(?m)^## \[{re.escape(swarna.__version__)}\] ",
+        )
+
     def test_ci_matrix_covers_supported_platforms(self):
         text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         for platform in ("ubuntu-latest", "windows-latest", "macos-latest"):
