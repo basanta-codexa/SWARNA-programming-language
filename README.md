@@ -8,7 +8,7 @@ The implementation is written in Python and provides two execution backends, a
 tree-walking interpreter and a bytecode virtual machine. Both use the same
 lexer, parser, type checker, runtime values, and diagnostics.
 
-> **Status:** 0.7.0. SWARNA is under active development and is intended for
+> **Status:** 0.8.0. SWARNA is under active development and is intended for
 > small programs, experiments, and learning. See
 > [Known limitations](#known-limitations) before relying on it for important
 > work.
