@@ -232,6 +232,15 @@ def require_enum(value: Value, span: SourceSpan | None) -> EnumValue:
 
 
 def struct_get(value: Value, field_name: str, span: SourceSpan | None) -> Value:
+    if isinstance(value, dict):
+        if field_name not in value:
+            raise SwarnaTypeError(
+                f"Map has no key '{field_name}'",
+                span,
+                hint="Use a key the map contains, or `get` with a default.",
+                category="unknown-field",
+            )
+        return value[field_name]
     struct = _require_struct(value, span)
     if field_name not in struct.fields:
         raise SwarnaTypeError(

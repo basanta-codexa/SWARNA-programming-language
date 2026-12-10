@@ -1590,6 +1590,11 @@ class TypeChecker:
 
         if isinstance(expr, FieldAccess):
             object_type = self.check_expression(expr.object)
+            if object_type.is_map and object_type.key_type in (
+                Type.STRING,
+                Type.UNKNOWN,
+            ):
+                return object_type.value_type
             fields = self._struct_fields(object_type, expr.object.span)
             if expr.name.name not in fields:
                 self._error(
@@ -2154,6 +2159,9 @@ class TypeChecker:
     def _check_method_call(self, expr: CallExpression) -> Type:
         receiver_type = self.check_expression(expr.callee.object)
         name = expr.callee.name.name
+        table_method = self._check_table_method(expr, receiver_type, name)
+        if table_method is not None:
+            return table_method
         if (
             receiver_type.name not in self.structs
             and receiver_type.name not in self.enums
@@ -2193,6 +2201,75 @@ class TypeChecker:
                     category="argument-type-mismatch",
                 )
         return signature.return_type if signature.return_type is not None else Type.UNKNOWN
+
+    def _check_table_method(
+        self, expr: CallExpression, receiver_type: Type, name: str
+    ) -> Type | None:
+        """Type-check the built-in table helpers on lists and maps."""
+
+        if receiver_type.is_list and receiver_type.element_type.is_map:
+            element = receiver_type.element_type
+            if name == "group_by":
+                self._require_column_argument(expr, name)
+                return Type.map_of(Type.STRING, Type.list_of(element))
+            if name == "sort_by":
+                self._require_sort_arguments(expr, name)
+                return receiver_type
+            if name == "sum_by":
+                self._require_column_argument(expr, name)
+                return Type.FLOAT
+        if receiver_type.is_map and receiver_type.value_type.is_list:
+            if name == "mean":
+                self._require_column_argument(expr, name)
+                return Type.map_of(Type.STRING, Type.FLOAT)
+        return None
+
+    def _require_column_argument(self, expr: CallExpression, name: str) -> None:
+        if len(expr.arguments) != 1:
+            self._error(
+                f"Method '{name}' expects 1 argument, got {len(expr.arguments)}",
+                expr.span,
+                f'Pass the column name, as in `.{name}("column")`.',
+                category="arity-mismatch",
+            )
+        argument_type = self.check_expression(expr.arguments[0])
+        if argument_type not in (Type.STRING, Type.UNKNOWN):
+            self._error(
+                f"Method '{name}' expects a String column name, "
+                f"got {argument_type.label}",
+                expr.arguments[0].span,
+                "Pass the column name as a string.",
+                category="argument-type-mismatch",
+            )
+
+    def _require_sort_arguments(self, expr: CallExpression, name: str) -> None:
+        count = len(expr.arguments)
+        if count < 1 or count > 2:
+            self._error(
+                f"Method '{name}' expects 1 or 2 arguments, got {count}",
+                expr.span,
+                f'Pass a column name and an optional descending flag: `.{name}("column", true)`.',
+                category="arity-mismatch",
+            )
+        first_type = self.check_expression(expr.arguments[0])
+        if first_type not in (Type.STRING, Type.UNKNOWN):
+            self._error(
+                f"Method '{name}' expects a String column name, "
+                f"got {first_type.label}",
+                expr.arguments[0].span,
+                "Pass the column name as a string.",
+                category="argument-type-mismatch",
+            )
+        if count == 2:
+            second_type = self.check_expression(expr.arguments[1])
+            if second_type not in (Type.BOOL, Type.UNKNOWN):
+                self._error(
+                    f"Method '{name}' expects a Bool for descending, "
+                    f"got {second_type.label}",
+                    expr.arguments[1].span,
+                    "Pass `true` to sort descending, or leave it out.",
+                    category="argument-type-mismatch",
+                )
 
     def _substitute(self, type: Type, substitution: dict[str, Type]) -> Type:
         if type.is_variable and type.name in substitution:

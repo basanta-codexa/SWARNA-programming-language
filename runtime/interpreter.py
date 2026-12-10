@@ -11,6 +11,7 @@ from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
 from compiler.semantic.checker import BUILTIN_NAMES, annotation_for_type
 from runtime.builtins import call_builtin
+from runtime.collections import MISSING, call_collection_method
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
@@ -598,6 +599,10 @@ class Interpreter:
         receiver = self.eval_expression(expr.callee.object)
         type_name = runtime_type_name(receiver)
         name = expr.callee.name.name
+        arguments = [self.eval_expression(argument) for argument in expr.arguments]
+        builtin = call_collection_method(name, receiver, arguments, expr.callee.span)
+        if builtin is not MISSING:
+            return builtin
         method = self.methods.get((type_name, name))
         if method is None:
             raise SwarnaRuntimeError(
@@ -606,8 +611,7 @@ class Interpreter:
                 hint="Declare the method in an impl block, or call a different method.",
                 category="unknown-method",
             )
-        arguments = [receiver] + [self.eval_expression(argument) for argument in expr.arguments]
-        return self._invoke_function(method, expr, arguments)
+        return self._invoke_function(method, expr, [receiver] + arguments)
 
     def eval_call(self, expr: CallExpression) -> Value:
         if isinstance(expr.callee, FieldAccess):

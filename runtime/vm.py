@@ -11,6 +11,7 @@ from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.diagnostics import SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
 from runtime.builtins import call_builtin
+from runtime.collections import MISSING, call_collection_method
 from runtime.csv import read_csv_data
 from runtime.files import read_text_file
 from runtime.values import (
@@ -1145,6 +1146,10 @@ class VM:
         arguments = [self._pop(ins) for _ in range(argument_count)]
         arguments.reverse()
         receiver = self._pop(ins)
+        builtin = call_collection_method(name, receiver, arguments, ins.span)
+        if builtin is not MISSING:
+            self.stack.append(builtin)
+            return
         type_name = runtime_type_name(receiver)
         function = self.functions.get(f"@method:{type_name}:{name}")
         if function is None:

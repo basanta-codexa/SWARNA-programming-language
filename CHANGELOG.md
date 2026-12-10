@@ -10,6 +10,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [0.8.0] - 2026-12-10
 
 ### Added
+- Map rows support field access (`row.score`), and rows from `read_csv` support
+  `group_by`, `sort_by`, `sum_by`, and `mean`, so `rows.group_by("team").mean("score")`
+  replaces a hand-written map-and-loop summary.
 - `SHA256SUMS` is generated for every release asset.
 - Completion offers the public names an open file imports from sibling
   modules, including names pulled in by `from module import *`.

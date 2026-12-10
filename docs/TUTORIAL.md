@@ -325,6 +325,32 @@ Numbers become `Json.Number(Float)`, so `92` round-trips as `92.0`. Use
 [ADR 0013](decisions/0013-json-representation.md) for why JSON uses an enum
 instead of a dynamically typed map.
 
+### Tables without hand-written maps
+
+Rows from `read_csv` are maps, so a column is a field and the common table
+operations are methods:
+
+```swarna
+write_file(
+    "scores.csv",
+    "name,team,score\nAda,Blue,88\nGrace,Blue,92\n" +
+    "Linus,Red,79\nMargaret,Red,85\n",
+)
+let rows = read_csv("scores.csv", { name: String, team: String, score: Float })
+
+print(rows.group_by("team").mean("score"))   # {"Blue": 90.0, "Red": 82.0}
+print(rows.sort_by("score", true)[0].name)   # best score first
+for row in rows {
+    print(row.name + ": " + str(row.score))
+}
+```
+
+The `write_file` call just stands in for a CSV you already have; the rest works
+on any file with those columns.
+
+`group_by`, `mean`, `sort_by`, and `sum_by` replace the three-map-and-a-loop
+version of the same program. See [Standard library](STDLIB.md#table-helpers).
+
 ## 12. Editor support
 
 The VS Code extension highlights `.sw` files and runs the SWARNA language
@@ -335,7 +361,7 @@ server for live diagnostics, document symbols, and completion. See
 
 - `examples/language_tour.sw` — lists, maps, strings, loops, and errors.
 - `examples/generics_tour.sw` — generic functions and structs.
-- `examples/team_averages.sw` — reading a CSV file and computing averages.
+- `examples/team_averages.sw` — group CSV rows and average a column.
 - [Standard library](STDLIB.md) — every built-in function and the `Json` enum.
 - `examples/modules/main.sw` — importing functions and structs from another file.
 - `examples/report/main.sw` — reading CSV, summarizing data with a module, and

@@ -66,6 +66,31 @@ functions; the engine parity tests run every example on both engines.
 
 Indexing (`mapping[key]`) fails when the key is missing; `get` is the safe form.
 
+A map with `String` keys also supports field access: `row.score` is the same as
+`row["score"]` and fails with a clear diagnostic when the key is missing. This
+is what makes rows read with `read_csv` pleasant to use.
+
+## Table helpers
+
+`read_csv` returns a `List[Map[String, T]]` — one map per row. Lists of rows and
+the grouped maps they produce have built-in methods for the common table work:
+
+| Call | Returns | Notes |
+| --- | --- | --- |
+| `rows.group_by("team")` | `Map[String, List[Map[String, T]]]` | Groups rows by a String column, keeping first-seen order. |
+| `rows.sort_by("score")` | `List[Map[String, T]]` | Sorts rows by a column. Pass `true` as a second argument to sort descending. |
+| `rows.sum_by("score")` | `Float` | Adds a numeric column. |
+| `groups.mean("score")` | `Map[String, Float]` | Averages a numeric column of each group. |
+
+```swarna
+let rows = read_csv("scores.csv", { name: String, team: String, score: Float })
+let averages = rows.group_by("team").mean("score")
+print(averages)          # {"Blue": 90.0, "Red": 82.0}
+print(rows.sort_by("score", true)[0].name)
+```
+
+`examples/team_averages.sw` is the shortest version of this program.
+
 ## Files
 
 | Function | Signature | Notes |
