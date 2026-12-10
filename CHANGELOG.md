@@ -37,6 +37,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `docs/ERROR_CODES.md` lists every stable diagnostic code; a test keeps the
   list complete.
 
+### Changed
+- The bytecode VM now handles calls, arithmetic, comparisons, jumps, and
+  returns before the general opcode chain, roughly halving the cost of
+  recursive calls such as `fib(24)`.
+
 ### Fixed
 - Language server diagnostics for imported modules now stay attached to the
   path the editor opened, including workspaces that use symlinks, junctions,

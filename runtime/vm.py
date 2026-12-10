@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import math
 import operator
@@ -81,6 +81,7 @@ class VM:
         self.global_env: dict[str, Value] = self.env
         self.global_constant: set[str] = self.constant
         self.functions: dict[str, FunctionInfo] = {}
+        self.coercion_functions: set[str] = set()
         self.iterators: list[ForFrame] = []
         self.handlers: list[TryHandler] = []
         self.catch_scopes: list[CatchScope] = []
@@ -89,13 +90,14 @@ class VM:
         self.max_call_depth = 200
 
     def _pop(self, ins: Instruction) -> Value:
-        if not self.stack:
+        try:
+            return self.stack.pop()
+        except IndexError:
             raise SwarnaRuntimeError(
                 f"Stack underflow on {ins.op.name}",
                 ins.span,
                 hint="The bytecode compiler produced an invalid stack operation.",
-            )
-        return self.stack.pop()
+            ) from None
 
     @staticmethod
     def _set_struct_path(
@@ -146,10 +148,17 @@ class VM:
             self._restore_match_frame(self.match_frames.pop())
 
     def _binary(self, ins: Instruction, operation: Callable[[Any, Any], Any]) -> None:
-        b = self._pop(ins)
-        a = self._pop(ins)
+        stack = self.stack
         try:
-            self.stack.append(operation(a, b))
+            b = stack.pop()
+            a = stack.pop()
+            stack.append(operation(a, b))
+        except IndexError:
+            raise SwarnaRuntimeError(
+                f"Stack underflow on {ins.op.name}",
+                ins.span,
+                hint="The bytecode compiler produced an invalid stack operation.",
+            ) from None
         except SwarnaTypeError:
             raise
         except TypeError as e:
@@ -167,6 +176,16 @@ class VM:
         self.global_constant = self.constant
         self.stack = []
         self.functions = program.functions
+        self.coercion_functions = {
+            name
+            for name, function in program.functions.items()
+            if any(
+                annotation is not None
+                and annotation.name == "Float"
+                and not annotation.arguments
+                for annotation in function.parameter_annotations
+            )
+        }
         self.iterators = []
         self.handlers = []
         self.catch_scopes = []
@@ -236,10 +255,41 @@ class VM:
 
     def _execute(self, instructions: tuple[Instruction, ...], *, allow_return: bool) -> Value | None:
         ip = 0
-        while ip < len(instructions):
+        code_size = len(instructions)
+        call = self._call
+        binary = self._binary
+        pop = self._pop
+        jump = self._jump_target
+        while ip < code_size:
             ins = instructions[ip]
             ip += 1
             try:
+                op = ins.op
+                if op == Op.CALL:
+                    call(ins)
+                    continue
+                if op == Op.SUB:
+                    binary(ins, operator.sub)
+                    continue
+                if op == Op.ADD:
+                    binary(ins, operator.add)
+                    continue
+                if op == Op.JUMP_IF_FALSE:
+                    condition = pop(ins)
+                    if not bool(condition):
+                        ip = jump(ins, code_size)
+                    continue
+                if op == Op.LT:
+                    binary(ins, operator.lt)
+                    continue
+                if op == Op.RETURN:
+                    if not allow_return:
+                        raise SwarnaRuntimeError(
+                            "RETURN outside a function",
+                            ins.span,
+                            hint="The bytecode compiler produced an invalid return.",
+                        )
+                    return pop(ins)
                 if ins.op == Op.CONST:
                     self.stack.append(ins.arg)
                 elif ins.op == Op.LOAD_NAME:
@@ -297,10 +347,6 @@ class VM:
                             hint="The bytecode compiler produced an invalid stack operation.",
                         )
                     self.stack.append(self.stack[-1])
-                elif ins.op == Op.ADD:
-                    self._binary(ins, operator.add)
-                elif ins.op == Op.SUB:
-                    self._binary(ins, operator.sub)
                 elif ins.op == Op.MUL:
                     self._binary(ins, operator.mul)
                 elif ins.op == Op.DIV:
@@ -380,8 +426,6 @@ class VM:
                     self._binary(ins, operator.eq)
                 elif ins.op == Op.NEQ:
                     self._binary(ins, operator.ne)
-                elif ins.op == Op.LT:
-                    self._binary(ins, operator.lt)
                 elif ins.op == Op.LTE:
                     self._binary(ins, operator.le)
                 elif ins.op == Op.GT:
@@ -411,11 +455,7 @@ class VM:
                         self.print_hook(value)
                     self.stack.append(UNIT)
                 elif ins.op == Op.JUMP:
-                    ip = self._jump_target(ins, len(instructions))
-                elif ins.op == Op.JUMP_IF_FALSE:
-                    condition = self._pop(ins)
-                    if not bool(condition):
-                        ip = self._jump_target(ins, len(instructions))
+                    ip = self._jump_target(ins, code_size)
                 elif ins.op == Op.POP:
                     self._pop(ins)
                 elif ins.op == Op.BUILD_LIST:
@@ -916,7 +956,7 @@ class VM:
                     except StopIteration:
                         self.iterators.pop()
                         self._restore_for_frame(frame)
-                        ip = self._jump_target(ins, len(instructions))
+                        ip = self._jump_target(ins, code_size)
                     except RuntimeError as error:
                         if "dictionary changed size during iteration" not in str(error):
                             raise
@@ -946,7 +986,7 @@ class VM:
                         )
                     raise SwarnaRuntimeError(value, ins.span)
                 elif ins.op == Op.SETUP_TRY:
-                    target, catch_end = self._try_targets(ins, len(instructions))
+                    target, catch_end = self._try_targets(ins, code_size)
                     self.handlers.append(
                         TryHandler(
                             target=target,
@@ -963,8 +1003,6 @@ class VM:
                         scope = self.catch_scopes.pop()
                         self.env = scope.saved_env
                         self.constant = scope.saved_constant
-                elif ins.op == Op.CALL:
-                    self._call(ins)
                 elif ins.op == Op.FN_VALUE:
                     function = self.functions.get(ins.arg)
                     if function is None:
@@ -997,14 +1035,6 @@ class VM:
                     self._call_value(ins)
                 elif ins.op == Op.METHOD_CALL:
                     self._method_call(ins)
-                elif ins.op == Op.RETURN:
-                    if not allow_return:
-                        raise SwarnaRuntimeError(
-                            "RETURN outside a function",
-                            ins.span,
-                            hint="The bytecode compiler produced an invalid return.",
-                        )
-                    return self._pop(ins)
                 elif ins.op == Op.HALT:
                     if allow_return:
                         raise SwarnaRuntimeError(
@@ -1156,23 +1186,27 @@ class VM:
                 hint="Pass the number of arguments in the function declaration.",
             )
         if arguments is None:
-            if len(self.stack) < argument_count:
+            stack = self.stack
+            if len(stack) < argument_count:
                 raise SwarnaRuntimeError(
                     "Stack underflow on CALL",
                     ins.span,
                     hint="The bytecode compiler produced an invalid stack operation.",
                 )
-            arguments = [self._pop(ins) for _ in range(argument_count)]
-            arguments.reverse()
-        param_anns = getattr(function, "parameter_annotations", ())
-        coerced = []
-        for index, value in enumerate(arguments):
-            ann = param_anns[index] if index < len(param_anns) else None
-            if ann is not None and ann.name == "Float" and not ann.arguments and type(value) is int:
-                coerced.append(float(value))
-            else:
-                coerced.append(value)
-        self.stack.append(self._call_function(function, coerced, ins, captures))
+            start = len(stack) - argument_count
+            arguments = stack[start:]
+            del stack[start:]
+        if function.name in self.coercion_functions:
+            param_anns = function.parameter_annotations
+            coerced = []
+            for index, value in enumerate(arguments):
+                ann = param_anns[index] if index < len(param_anns) else None
+                if ann is not None and ann.name == "Float" and not ann.arguments and type(value) is int:
+                    coerced.append(float(value))
+                else:
+                    coerced.append(value)
+            arguments = coerced
+        self.stack.append(self._call_function(function, arguments, ins, captures))
 
     def _call_function(
         self,
@@ -1232,8 +1266,10 @@ class VM:
                 )
             return result
         finally:
-            self._cleanup_iterators(iterator_depth)
-            self._cleanup_match_frames(match_depth)
+            if self.iterators:
+                self._cleanup_iterators(iterator_depth)
+            if self.match_frames:
+                self._cleanup_match_frames(match_depth)
             self.handlers = saved_handlers
             self.catch_scopes = saved_catch_scopes
             self.call_depth -= 1
