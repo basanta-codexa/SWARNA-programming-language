@@ -15,9 +15,14 @@ lexer, parser, type checker, runtime values, and diagnostics.
 
 ## Try it in the browser
 
-The [Pyodide playground](playground/README.md) runs the same checker and both
-engines in a browser tab. It needs no install; serve the folder with
-`python -m http.server -d playground` and open `http://localhost:8000`.
+The [Pyodide playground](https://basanta-codexa.github.io/SWARNA-programming-language/)
+runs the same checker and both engines in a browser tab. It needs no install.
+To run it locally, serve the folder with `python -m http.server -d playground`
+and open `http://localhost:8000`.
+
+If you teach or work with data, the [user-testing kit](docs/user-testing/README.md)
+has a 20-minute grade task, a run sheet, and an observation checklist. We are
+looking for ten people to try it; where they stop sets the roadmap.
 
 ## Quick start
 
@@ -128,6 +133,7 @@ No traceback, no validation scaffolding, and the fix is named. The
 - [Source modules](docs/MODULES.md)
 - [Install guide](docs/INSTALL.md)
 - [Editor support](docs/EDITOR_SUPPORT.md)
+- [User-testing kit](docs/user-testing/README.md)
 - [Roadmap and vision](docs/VISION.md)
 - [Target users and positioning](docs/POSITIONING.md)
 - [Release process](docs/RELEASE_PROCESS.md)

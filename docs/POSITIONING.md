@@ -154,4 +154,6 @@ the feature list in the abstract.
 - The `--explain`/`why` diagnostic mode is a natural extension of pillar 1, not a separate product.
 - The next iteration should be guided by user testing: where do teachers,
   students, and analysts actually stop? That evidence outranks any feature
-  list, including this one.
+  list, including this one. The [user-testing kit](user-testing/README.md) has
+  the grade task, run sheet, and observation checklist; the target is ten
+  sessions before choosing the next feature.

@@ -37,13 +37,15 @@ python scripts/build_playground.py --check
 
 ## Hosting
 
-The folder is self-contained apart from the Pyodide CDN. To publish it with
-GitHub Pages:
+The folder is self-contained apart from the Pyodide CDN. The
+[Pages workflow](../.github/workflows/pages.yml) regenerates
+`swarna_sources.json`, uploads `playground/`, and deploys on every push to
+`main` that touches the page or a Python source it embeds.
 
-1. Push the repository with the committed `swarna_sources.json`.
-2. In the repository settings, set Pages to deploy from the `main` branch and
-   the `/playground` folder.
-3. The page is then available at the Pages URL.
+The live page is <https://basanta-codexa.github.io/SWARNA-programming-language/>.
 
 The manifest adds a few hundred kilobytes to the repository. Keeping it
-committed means the page needs no build step on the hosting side.
+committed means a local checkout works without a build step.
+
+If Pages is ever disabled, re-enable it with `build_type: workflow` and run the
+workflow from the Actions tab.
