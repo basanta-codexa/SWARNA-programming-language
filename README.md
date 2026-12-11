@@ -66,6 +66,59 @@ print(average(readings))
 15.0
 ```
 
+## The same bad CSV cell in Python and SWARNA
+
+Suppose `scores.csv` contains one value that is not a number:
+
+```text
+name,team,score
+Ada,Blue,88
+Grace,Blue,92
+Linus,Red,79
+Margaret,Red,n/a
+```
+
+The first version a Python user writes reads each score with `float()`:
+
+```python
+import csv
+
+with open("scores.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        score = float(row["score"])
+        print(row["name"], score)
+```
+
+Python fails where the conversion happens, without naming the row or the person:
+
+```text
+Traceback (most recent call last):
+  File "report.py", line 5, in <module>
+    score = float(row["score"])
+ValueError: could not convert string to float: 'n/a'
+```
+
+In SWARNA the schema is checked as the rows are read, so the failure points at
+the cell that broke it:
+
+```swarna
+let rows = read_csv("scores.csv", { name: String, team: String, score: Float })
+let averages = rows.group_by("team").mean("score")
+print(averages)
+```
+
+```text
+error: expected a Float in column 'score', got 'n/a'
+  --> scores.csv:5:14
+    |
+  5 | Margaret,Red,n/a
+    |              ^^^
+    = hint: Replace 'n/a' with a number, or mark the row as missing.
+```
+
+No traceback, no validation scaffolding, and the fix is named. The
+[playground](playground/README.md) runs this example in the browser.
+
 ## Documentation
 
 - [Tutorial](docs/TUTORIAL.md)

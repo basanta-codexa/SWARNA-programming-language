@@ -88,21 +88,21 @@ ValueError: could not convert string to float: 'n/a'
 
 The traceback points at the `float(...)` line. It does not name the row or the person. To get a useful message, the user has to add validation code.
 
-The SWARNA target:
+The SWARNA:
 
 ```swarna
 let rows = read_csv("scores.csv", { name: String, team: String, score: Float })
 let averages = rows.group_by("team").mean("score")
 
-for row in averages {
-    print(row.team, row.mean)
+for team in averages {
+    print($"{team}: {averages[team]}")
 }
 ```
 
-On the same input, the target diagnostic is:
+On the same input, SWARNA prints:
 
-```
-error: expected a number in column 'score'
+```text
+error: expected a Float in column 'score', got 'n/a'
   --> scores.csv:5:14
     |
   5 | Margaret,Red,n/a
@@ -110,7 +110,11 @@ error: expected a number in column 'score'
     = hint: Replace 'n/a' with a number, or mark the row as missing.
 ```
 
-This test is not fully runnable yet. The read, validate, and aggregate half works: `read_csv` checks the schema and reports the exact file, row, column, and value, and `examples/team_averages.sw` accumulates per-team totals with map assignment and `get`. The concise grouping form (`.group_by(...).mean(...)`) is still a milestone, and row fields are read with `row["score"]` rather than `row.score`. The target syntax is illustrative; names and shapes will be settled when the remaining features are designed.
+The test now runs end to end. `read_csv` validates the schema at the boundary,
+`group_by(...).mean(...)` replaces the hand-written accumulators, `row.score`
+reads a column as a field, and `write_csv` writes the result back when the task
+needs a file. The same program runs on the interpreter and the bytecode VM, and
+the [playground](../playground/README.md) runs it in a browser.
 
 What the test is checking:
 
@@ -133,16 +137,21 @@ The comparison is not "SWARNA vs. Python with a carefully written validation lay
 
 | Pillar | Today |
 |---|---|
-| Errors that explain | Implemented for lexer, parser, semantic, and current runtime errors, including function calls, lists, and maps. A minimal `--explain` mode adds a plain-language explanation for undefined-name and type-mismatch errors; coverage will grow. |
-| Types without ceremony | Inferred `Int`, `Float`, `String`, `Bool`, `List[T]`, and `Map[K, V]` for the current subset. Named functions with optional parameter and return annotations; unannotated returns are inferred. `List[T]` and `Map[K, V]` annotations work on parameters, returns, and bindings, including nested types; there are no user-defined generics. `for` loops over lists and map keys are checked and scoped. |
-| Task-first standard library | Started. `read_file` reads UTF-8 text and `read_csv` validates a schema with file/row/column diagnostics; `print`, `len`, `get`, map index assignment, and built-in operators exist. Grouping, aggregation, and the rest of the standard library are next. |
-| One workflow | REPL and `--run` exist; bindings, functions, and collection types persist in the REPL. No formatter or file runner beyond `--run` yet. |
+| Errors that explain | Implemented for lexer, parser, semantic, and runtime errors, including function calls, lists, maps, and CSV cells. Diagnostics now report every semantic error found instead of only the first. A minimal `--explain` mode adds a plain-language explanation for undefined-name and type-mismatch errors; coverage will grow. |
+| Types without ceremony | Inferred `Int`, `Float`, `String`, `Bool`, `List[T]`, and `Map[K, V]` for the current subset. Named functions with optional parameter and return annotations; unannotated returns are inferred. User-defined generic functions and structs work in both engines. `List[T]` and `Map[K, V]` annotations work on parameters, returns, and bindings, including nested types. |
+| Task-first standard library | Strings, lists, maps, `read_file`/`write_file`, schema-checked `read_csv` and `write_csv`, table helpers (`group_by`, `mean`, `sort_by`, `sum_by`), ISO dates, JSON, and math. The switch test no longer needs hand-written accumulators. |
+| One workflow | REPL, `run`, `check`, `vm`, `fmt`, `lint`, the language server, and the browser playground share one checker and two engines. Semicolons are optional and the formatter owns spacing; there is no separate build step for scripts. |
 
-The switch test is the next concrete milestone. The runnable read/validate/aggregate version lives in `examples/team_averages.sw`; the concise grouping form and the full diagnostic path still need to land before SWARNA is ready for its target user.
+The switch test runs as written in `examples/team_averages.sw`. The next work
+should come from watching target users attempt a real task, not from extending
+the feature list in the abstract.
 
 ## How this changes the roadmap
 
-- Lists and maps come before broad syntax work; the switch test needs them. Lists, maps, functions, `for` loops, file I/O, and CSV are in place.
-- CSV and the remaining file I/O are not "later"; they are part of the first usable release. `read_file`, `read_csv`, and map index assignment are in place, and `examples/team_averages.sw` runs the read/validate/aggregate path; the concise grouping form is next.
+- The switch test is in place. Lists, maps, functions, `for` loops, file I/O,
+  CSV reading and writing, table helpers, dates, and JSON all serve it.
 - A feature that does not improve the switch test or the four pillars waits.
 - The `--explain`/`why` diagnostic mode is a natural extension of pillar 1, not a separate product.
+- The next iteration should be guided by user testing: where do teachers,
+  students, and analysts actually stop? That evidence outranks any feature
+  list, including this one.
