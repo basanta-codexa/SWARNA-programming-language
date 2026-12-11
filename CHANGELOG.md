@@ -19,7 +19,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   quoting, and `today`, `parse_date`, `add_days`, `days_between`, and
   `format_date` handle ISO dates as `YYYY-MM-DD` strings.
 - `playground/` is a static Pyodide page that runs the real checker and both
-  engines in a browser, including a bad-CSV-cell demo.
+  engines in a browser, including a bad-CSV-cell demo. It is deployed to
+  GitHub Pages, and `docs/user-testing/` holds a grade task, facilitator run
+  sheet, feedback form, and reference solution for testing with new users.
 
 ### Changed
 - The bytecode VM now handles calls, arithmetic, comparisons, jumps, and
