@@ -1,11 +1,13 @@
 # SWARNA
 
+[![CI](https://github.com/basanta-codexa/SWARNA-programming-language/actions/workflows/ci.yml/badge.svg)](https://github.com/basanta-codexa/SWARNA-programming-language/actions/workflows/ci.yml)
+
 SWARNA is a small, statically typed programming language for data-oriented
 scripts and command-line tools. Programs run directly from source: there is no
 build step, and the language has no third-party runtime dependencies.
 
-The implementation is written in Python and provides two execution backends, a
-tree-walking interpreter and a bytecode virtual machine. Both use the same
+The implementation is written in Python and provides two execution backends: a
+tree-walking interpreter and a bytecode virtual machine. Both share the same
 lexer, parser, type checker, runtime values, and diagnostics.
 
 > **Status:** 0.8.0. SWARNA is under active development and is intended for
@@ -15,14 +17,15 @@ lexer, parser, type checker, runtime values, and diagnostics.
 
 ## Try it in the browser
 
-The [Pyodide playground](https://basanta-codexa.github.io/SWARNA-programming-language/)
-runs the same checker and both engines in a browser tab. It needs no install.
-To run it locally, serve the folder with `python -m http.server -d playground`
-and open `http://localhost:8000`.
+The [browser playground](https://basanta-codexa.github.io/SWARNA-programming-language/)
+runs the checker and both engines through Pyodide. No installation is required.
+To serve the page locally:
 
-If you teach or work with data, the [user-testing kit](docs/user-testing/README.md)
-has a 20-minute grade task, a run sheet, and an observation checklist. We are
-looking for ten people to try it; where they stop sets the roadmap.
+```bash
+python -m http.server -d playground 8000
+```
+
+Then open <http://localhost:8000>.
 
 ## Quick start
 
@@ -37,11 +40,10 @@ print("Hello, SWARNA")
 swarna run hello.sw
 ```
 
-## A short example
+## Example
 
-SWARNA combines inferred static types with familiar syntax. Structs, loops,
-functions, and collection types work without annotations where the types are
-clear:
+Types are inferred from values and checked before execution. Structs, loops,
+functions, and collections do not require annotations:
 
 ```swarna
 struct Reading {
@@ -71,9 +73,13 @@ print(average(readings))
 15.0
 ```
 
-## The same bad CSV cell in Python and SWARNA
+## Typed CSV input
 
-Suppose `scores.csv` contains one value that is not a number:
+`read_csv` accepts a schema and validates each cell as the file is read. A value
+that does not match its declared type produces a diagnostic that identifies the
+file, row, column, and value.
+
+Given `scores.csv`:
 
 ```text
 name,team,score
@@ -83,7 +89,7 @@ Linus,Red,79
 Margaret,Red,n/a
 ```
 
-The first version a Python user writes reads each score with `float()`:
+A Python program typically converts each field at the point of use:
 
 ```python
 import csv
@@ -94,7 +100,7 @@ with open("scores.csv", newline="") as f:
         print(row["name"], score)
 ```
 
-Python fails where the conversion happens, without naming the row or the person:
+It fails at the conversion:
 
 ```text
 Traceback (most recent call last):
@@ -103,14 +109,15 @@ Traceback (most recent call last):
 ValueError: could not convert string to float: 'n/a'
 ```
 
-In SWARNA the schema is checked as the rows are read, so the failure points at
-the cell that broke it:
+The equivalent SWARNA program declares the column types up front:
 
 ```swarna
 let rows = read_csv("scores.csv", { name: String, team: String, score: Float })
 let averages = rows.group_by("team").mean("score")
 print(averages)
 ```
+
+When the same file is read, the diagnostic points at the cell:
 
 ```text
 error: expected a Float in column 'score', got 'n/a'
@@ -121,8 +128,8 @@ error: expected a Float in column 'score', got 'n/a'
     = hint: Replace 'n/a' with a number, or mark the row as missing.
 ```
 
-No traceback, no validation scaffolding, and the fix is named. The
-[playground](playground/README.md) runs this example in the browser.
+The check happens while the file is read, so an invalid value is reported at
+its source. The [playground](playground/README.md) includes this example.
 
 ## Documentation
 
@@ -220,7 +227,8 @@ swarna run examples/report/main.sw     # CSV to a JSON report across modules
   `List[T]`, `Map[K, V]`, and user-defined structs and enums. Annotations are
   optional, and type errors are reported before execution.
 - **Bindings and control flow:** `let`, `const`, `if`/`else` expressions,
-  `while`, `for`, `break`, `continue`, and `return`.
+  `while`, `for`, `break`, `continue`, `return`, and compound assignment such
+  as `count += 1`.
 - **Functions:** parameters and return types, recursion, first-class function
   values, closures, and monomorphized generics such as
   `fn identity[T](value: T) -> T`.
@@ -229,18 +237,21 @@ swarna run examples/report/main.sw     # CSV to a JSON report across modules
 - **Modules:** sibling `.sw` files with `pub` exports and flat
   `from math import square` imports. Modules initialize dependency-first and
   execute once.
-- **Errors:** `throw "message"` and `try { ... } catch e { ... }`, plus
+- **Error handling:** `throw "message"` and `try { ... } catch e { ... }`, plus
   compile-time diagnostics with source spans, hints, and stable codes.
-- **Collections and data:** list and map literals, indexing, slicing, string
-  operations, `read_file`, typed CSV input through `read_csv`, and JSON through
-  `parse_json` and `to_json`.
-- **Standard library built-ins:** text helpers such as `trim`, `replace`,
-  `starts_with`, `ends_with`, `find`, and `join`; math helpers such as `abs`,
-  `min`, `max`, `sqrt`, `floor`, `ceil`, and `round`; list helpers such as
-  `reverse`; and file helpers such as `write_file`, `append_file`, and
-  `exists`.
+- **Strings:** indexing, slicing, the standard text helpers, and interpolation
+  with `$"Value: {x}"`.
+- **Collections and data:** list and map literals, indexing and slicing, table
+  helpers (`group_by`, `mean`, `sort_by`, `sum_by`), schema-checked `read_csv`
+  and `write_csv`, ISO date helpers, and JSON through `parse_json` and
+  `to_json`.
+- **Standard library:** text helpers such as `trim`, `replace`, `starts_with`,
+  `ends_with`, `find`, and `join`; math helpers such as `abs`, `min`, `max`,
+  `sqrt`, `floor`, `ceil`, and `round`; list helpers such as `reverse`; and file
+  helpers such as `write_file`, `append_file`, and `exists`.
 - **Tooling:** interpreter and VM execution, REPL, type-check-only runs, a
-  formatter, a linter, a language server, and a VS Code extension.
+  formatter, a linter, a language server, a VS Code extension, and the browser
+  playground.
 
 The [tutorial](docs/TUTORIAL.md) covers the language in more depth, and
 [design principles](docs/DESIGN_PRINCIPLES.md) records the accepted rules and
@@ -264,9 +275,9 @@ tradeoffs.
   global bindings. Unannotated parameter or return types may be treated as
   `Unknown` at some call sites; add annotations where call-site precision is
   required.
-- File I/O is limited to `read_file`, `read_csv`, `write_file`,
-  `append_file`, and `exists`. There is no directory API, debugger, or
-  package manager.
+- File I/O is limited to `read_file`, `read_csv`, `write_csv`, `write_file`,
+  `append_file`, and `exists`. There is no directory API, debugger, or package
+  manager.
 - The formatter normalizes indentation, spacing, blank lines, and the final
   newline. It preserves line breaks and comments, but does not reflow long
   lines.
@@ -310,5 +321,10 @@ CI runs the suite on Python 3.10 through 3.14 across Linux, macOS, and Windows.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and guidelines.
 Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
+
+Bug reports and feature requests are welcome in the
+[issue tracker](https://github.com/basanta-codexa/SWARNA-programming-language/issues).
+The [user-testing kit](docs/user-testing/README.md) documents the grade task and
+observation checklist used to evaluate the language with new users.
 
 SWARNA is available under the [MIT License](LICENSE).
