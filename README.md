@@ -305,6 +305,12 @@ python -m coverage run --source=compiler,runtime,swarna,swarna_lsp -m unittest d
 python -m coverage report --fail-under=90
 ```
 
+Run the benchmark suite and write the results as JSON:
+
+```bash
+python scripts/benchmark.py --json benchmark.json
+```
+
 CI runs the suite on Python 3.10 through 3.14 across Linux, macOS, and Windows.
 
 ## Project structure

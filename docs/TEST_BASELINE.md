@@ -18,11 +18,11 @@ Canonical full-suite command:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 1523 tests in 6.9s
+# Ran 1543 tests in 3.4s
 # OK (skipped=2)
 ```
 
-The suite also reports 566 passing subtests. The two skips are LSP tests that
+The suite also reports 862 passing subtests. The two skips are LSP tests that
 need directory symlinks, which the current Windows environment cannot create.
 
 Focused module examples:
@@ -47,26 +47,28 @@ Local runs at `0.9.0`:
 
 | Python | Result |
 |---|---|
-| 3.10 | 1523 tests, OK |
-| 3.13 | 1523 tests, OK |
-| 3.14 | 1523 tests, OK |
+| 3.10 | 1543 tests, OK |
+| 3.13 | 1543 tests, OK |
+| 3.14 | 1543 tests, OK |
 
-CI (`.github/workflows/ci.yml`) runs four jobs:
+CI (`.github/workflows/ci.yml`) runs five jobs:
 
 1. `test`: Ubuntu, Windows, and macOS, each on Python 3.10 through 3.14.
    Every job runs the full suite, measures coverage with a 90% floor, builds a
    wheel, installs it, and smoke-tests `swarna --version` and
    `swarna --run "print(1 + 2)"`.
-2. `quality`: checks `swarna fmt --check` and `swarna lint` over every example.
-3. `binary`: builds the standalone executable.
-4. `extension`: packages and verifies the VS Code extension.
+2. `benchmark`: runs `scripts/benchmark.py --json benchmark.json` and uploads
+   the result as a build artifact.
+3. `quality`: checks `swarna fmt --check` and `swarna lint` over every example.
+4. `binary`: builds the standalone executable.
+5. `extension`: packages and verifies the VS Code extension.
 
-That is 15 test cells plus the three auxiliary jobs. The `v0.9.0` tag run
+That is 15 test cells plus the four auxiliary jobs. The `v0.9.0` tag run
 completed all of them successfully.
 
 ## 3. Test inventory
 
-The suite contains 76 test modules and 1523 collected tests. Counts were
+The suite contains 80 test modules and 1543 collected tests. Counts were
 collected with `python -m pytest --collect-only -q` and match `unittest`
 discovery.
 
@@ -75,6 +77,7 @@ discovery.
 | `tests/lexer/test_lexer.py` | 32 |
 | `tests/lexer/test_tokens.py` | 3 |
 | `tests/parser/test_parser.py` | 97 |
+| `tests/test_benchmark.py` | 1 |
 | `tests/test_chained_comparisons.py` | 4 |
 | `tests/test_checker_order.py` | 3 |
 | `tests/test_cli.py` | 97 |
@@ -98,6 +101,7 @@ discovery.
 | `tests/test_files.py` | 2 |
 | `tests/test_float_coercion.py` | 10 |
 | `tests/test_formatter.py` | 12 |
+| `tests/test_fuzz_smoke.py` | 3 |
 | `tests/test_function_values_checker.py` | 24 |
 | `tests/test_function_values_codegen.py` | 4 |
 | `tests/test_function_values_parser.py` | 8 |
@@ -106,6 +110,7 @@ discovery.
 | `tests/test_generics_codegen.py` | 4 |
 | `tests/test_generics_parser.py` | 10 |
 | `tests/test_generics_runtime.py` | 17 |
+| `tests/test_golden.py` | 2 |
 | `tests/test_hir_lowering.py` | 22 |
 | `tests/test_hir_nodes.py` | 8 |
 | `tests/test_host_exceptions.py` | 9 |
@@ -115,6 +120,7 @@ discovery.
 | `tests/test_interpreter.py` | 151 |
 | `tests/test_json.py` | 11 |
 | `tests/test_language_spec.py` | 1 |
+| `tests/test_limits.py` | 12 |
 | `tests/test_linter.py` | 24 |
 | `tests/test_list_assignment.py` | 7 |
 | `tests/test_list_builtins.py` | 23 |
@@ -149,7 +155,7 @@ discovery.
 | `tests/test_vm.py` | 140 |
 | `tests/test_vscode_extension.py` | 9 |
 
-**Total: 1523 tests plus 566 subtests.**
+**Total: 1543 tests plus 862 subtests.**
 
 `tests/test_suite_layout.py` guards against duplicate test classes appearing
 after `unittest.main()`. `tests/test_language_spec.py` parses every fenced
@@ -207,7 +213,7 @@ Measured locally with `coverage.py` on Python 3.14 at `0.9.0`, using the CI
 source roots `compiler,runtime,swarna,swarna_lsp`:
 
 ```text
-TOTAL   8144 statements   562 missed   93%
+TOTAL   8222 statements   574 missed   93%
 ```
 
 Coverage includes tests themselves only when the `--source` filter is omitted;
@@ -227,22 +233,21 @@ CI enforces a 90% floor. The historical 85% core target is already exceeded.
 
 ## 5. Known test gaps
 
-1. **Golden fixtures:** there is no `tests/golden/` tree of source and expected
-   output pairs.
-2. **Property-based tests:** no Hypothesis or equivalent generator harness.
-3. **Fuzz tests:** no seeded random-token, deep-nesting, or malformed-bytecode
-   harness.
-4. **Benchmarks:** `scripts/benchmark.py` is manual; CI does not track results.
-5. **Resource limits:** parser nesting is guarded, but execution instruction and
-   memory budgets are not configurable or tested.
-6. **Structured diagnostics:** codes, severity, and labels are asserted in
+1. **Property-based tests:** the seeded generators in `tests/test_fuzz_smoke.py`
+   cover arithmetic and collections; there is no Hypothesis-style shrinking or
+   wider input distribution.
+2. **Fuzzing depth:** malformed token streams are covered, but there is no
+   coverage-guided fuzzing or malformed-bytecode harness.
+3. **Structured diagnostics:** codes, severity, and labels are asserted in
    `tests/test_diagnostics.py`, but some older tests still assert rendered
    strings only.
-7. **Bytecode verifier:** no verifier exists, so there are no verifier tests.
-8. **Documentation snippets:** the language specification examples are parsed,
+4. **Bytecode verifier:** no verifier exists, so there are no verifier tests.
+5. **Documentation snippets:** the language specification examples are parsed,
    but README and tutorial snippets are not all executed.
-9. **Modules and packages:** flat modules are tested; subdirectory modules and a
+6. **Modules and packages:** flat modules are tested; subdirectory modules and a
    package manager are not implemented.
+7. **Benchmark thresholds:** results are uploaded, but CI does not fail on a
+   regression.
 
 ## 6. Release gates
 
@@ -253,22 +258,22 @@ What CI enforces today:
 - the distribution builds and the wheel installs cleanly;
 - `swarna --version` and a simple program work from the installed wheel;
 - every example passes `swarna fmt --check` and `swarna lint`;
+- a benchmark result is produced and uploaded;
 - the standalone binary builds;
 - the VS Code extension packages.
 
 What it does not enforce:
 
-- fuzz or property tests;
-- golden fixture suites;
+- coverage-guided fuzzing or property tests with shrinking;
 - benchmark regression thresholds;
 - dependency and security scans;
 - executable documentation snippets.
 
 ## 7. Baseline conclusion
 
-The suite is a strong regression baseline for the implemented language: 1523
-tests, 566 subtests, 93% statement coverage under the CI source filter, and a
-pass on Python 3.10 through 3.14. The highest-value next testing work is test
-infrastructure rather than more feature tests: golden fixtures, seeded fuzz and
-property smoke tests, benchmark tracking, and configurable execution limits.
-The parity harness and the 90% coverage gate are already in place.
+The suite is a strong regression baseline for the implemented language: 1543
+tests, 862 subtests, 93% statement coverage under the CI source filter, and a
+pass on Python 3.10 through 3.14. Golden fixtures, seeded generators, benchmark
+artifacts, and configurable execution limits are now in place. The next testing
+work is narrower: property-based generation with shrinking, coverage-guided
+fuzzing, and a bytecode verifier harness once a verifier exists.
