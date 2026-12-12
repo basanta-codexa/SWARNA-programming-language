@@ -31,7 +31,7 @@ it as `~/.local/bin/swarna`, and runs `swarna --version`.
 
 | Variable | Meaning |
 | --- | --- |
-| `SWARNA_VERSION` | Install a specific tag, for example `v0.5.0`. |
+| `SWARNA_VERSION` | Install a specific tag, for example `v0.9.0`. |
 | `SWARNA_INSTALL_DIR` | Install somewhere other than `~/.local/bin`. |
 
 If `~/.local/bin` is not on your `PATH`, add it:
@@ -54,7 +54,7 @@ The script installs to `%LOCALAPPDATA%\Programs\swarna` and runs
 
 | Variable | Meaning |
 | --- | --- |
-| `SWARNA_VERSION` | Install a specific tag, for example `v0.5.0`. |
+| `SWARNA_VERSION` | Install a specific tag, for example `v0.9.0`. |
 | `SWARNA_INSTALL_DIR` | Install somewhere other than `%LOCALAPPDATA%\Programs\swarna`. |
 | `SWARNA_ADD_TO_PATH` | Set to `1` to add the install directory to your user `PATH`. |
 
@@ -167,7 +167,7 @@ python -m pip uninstall swarna
 | --- | --- |
 | `swarna: command not found` | Add the install directory to `PATH`, then open a new terminal. |
 | `install.sh` reports an unsupported architecture | Use `pip install swarna`; no binary exists for that platform yet. |
-| `install.sh` cannot find the latest release | Set `SWARNA_VERSION=v0.5.0` explicitly. |
+| `install.sh` cannot find the latest release | Set `SWARNA_VERSION=v0.9.0` explicitly. |
 | The binary is blocked on first launch | See the warnings section above. |
 | `swarna check` reports an error code | Run `swarna check file.sw --explain` for a longer explanation where available. |
 

@@ -7,6 +7,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
 ### Added
 - Map rows support field access (`row.score`), and rows from `read_csv` support
   `group_by`, `sort_by`, `sum_by`, and `mean`, so `rows.group_by("team").mean("score")`
