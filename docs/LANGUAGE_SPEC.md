@@ -432,7 +432,7 @@ supported. The REPL does not resolve imports.
 
 ## 9. Printing and standard library
 
-`print(value, ...)` writes each value separated by a space and ends with a
+`print(value, ...)` writes each value separated by `, ` and ends with a
 newline. `Unit` prints as `()`. Strings print without quotes; other values use
 their literal form.
 
