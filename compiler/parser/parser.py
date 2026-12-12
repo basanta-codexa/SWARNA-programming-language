@@ -5,6 +5,7 @@ from compiler.builtins import BUILTIN_ENUM_NAMES
 from compiler.diagnostics import MAX_INT_DIGITS, SwarnaSyntaxError
 from compiler.lexer.lexer import ESCAPE_SEQUENCES, Lexer
 from compiler.lexer.tokens import TokenType
+from compiler.limits import limit_from_env
 
 
 COMPARISON_TOKENS = frozenset(
@@ -29,17 +30,58 @@ COMPOUND_ASSIGNMENTS = {
 }
 
 
+def _nesting_depth(source: str) -> int:
+    """Return the deepest bracket nesting outside strings and comments."""
+
+    depth = 0
+    deepest = 0
+    in_string = False
+    escaped = False
+    index = 0
+    while index < len(source):
+        char = source[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char == "#":
+            newline = source.find("\n", index)
+            if newline == -1:
+                break
+            index = newline
+        elif char in "([{":
+            depth += 1
+            if depth > deepest:
+                deepest = depth
+        elif char in ")]}":
+            if depth > 0:
+                depth -= 1
+        index += 1
+    return deepest
+
+
 class Parser:
     def __init__(
         self,
         lexer: Lexer,
         struct_names: set[str] | None = None,
         enum_names: set[str] | None = None,
+        max_nesting: int | None = None,
     ):
         self.lexer = lexer
         self.current = self.lexer.next_token()
         self.struct_names: set[str] = set(struct_names or ())
         self.enum_names: set[str] = set(enum_names or ()) | set(BUILTIN_ENUM_NAMES)
+        self.max_nesting = (
+            max_nesting
+            if max_nesting is not None
+            else limit_from_env("SWARNA_MAX_NESTING")
+        )
 
     def _save(self):
         return (
@@ -74,6 +116,18 @@ class Parser:
 
     def parse_program(self) -> Program:
         program_span = self.current.span
+        if self.max_nesting is not None:
+            depth = _nesting_depth(self.lexer.source)
+            if depth > self.max_nesting:
+                raise SwarnaSyntaxError(
+                    f"Program is nested {depth} levels deep, "
+                    f"above the limit of {self.max_nesting}",
+                    self.current.span,
+                    hint=(
+                        "Simplify deeply nested expressions, blocks, or types, "
+                        "or raise SWARNA_MAX_NESTING."
+                    ),
+                )
         statements: list[Statement] = []
         try:
             while self.current.type != TokenType.EOF:
@@ -1348,7 +1402,8 @@ class Parser:
 
     def _parse_interpolation_fragment(self, fragment: str, token, column: int) -> Expression:
         nested = Parser(
-            Lexer(fragment, token.source_name, line=token.line, column=column)
+            Lexer(fragment, token.source_name, line=token.line, column=column),
+            max_nesting=self.max_nesting,
         )
         expression = nested.parse_expression()
         if nested.current.type != TokenType.EOF:

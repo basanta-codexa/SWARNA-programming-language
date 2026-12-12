@@ -466,6 +466,20 @@ All execution modes share the lexer, parser, type checker, runtime values, and
 diagnostics. The language does not define host-language interop; there is no
 way to call Python from a SWARNA program.
 
+### 11.1 Resource limits
+
+Resource limits are reliability controls for runaway programs, not a security
+sandbox:
+
+- `--max-call-depth N` caps nested function calls (default 200).
+- `--max-steps N` caps evaluation steps in both engines (default unlimited).
+- `SWARNA_MAX_STEPS` sets the step limit when the flag is absent.
+- `SWARNA_MAX_NESTING` caps bracket nesting before parsing.
+
+A program that exceeds a limit fails with a runtime or syntax diagnostic that
+names the limit and suggests raising it. Limits apply per top-level run; the
+REPL resets them for each line.
+
 ## 12. Compatibility
 
 SWARNA is pre-1.0. Language changes are recorded in

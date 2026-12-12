@@ -202,6 +202,7 @@ def run_source(
     *,
     source_name: str | None = None,
     base_dir=None,
+    max_steps: int | None = None,
 ) -> str:
     resolved = resolve_source(
         source, source_name=source_name, base_dir=base_dir
@@ -209,6 +210,8 @@ def run_source(
     program = resolved.program
     if interpreter is None:
         interpreter = Interpreter()
+    if max_steps is not None:
+        interpreter.max_steps = max_steps
     functions = _functions_from_interpreter(interpreter)
     if function_signatures is not None:
         functions.update(function_signatures)
@@ -238,6 +241,7 @@ def run_vm_source(
     source_name: str | None = None,
     base_dir=None,
     max_call_depth: int | None = None,
+    max_steps: int | None = None,
 ) -> str:
     """Run source on the VM, optionally preserving state across calls."""
 
@@ -251,6 +255,8 @@ def run_vm_source(
     target_vm.print_hook = print_hook
     if max_call_depth is not None:
         target_vm.max_call_depth = max_call_depth
+    if max_steps is not None:
+        target_vm.max_steps = max_steps
     output_start = len(target_vm.output)
     try:
         checker.check(program)
@@ -439,6 +445,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Stop after N nested function calls (default: 200)",
     )
     parser.add_argument(
+        "--max-steps",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="Stop after N evaluation steps (default: unlimited)",
+    )
+    parser.add_argument(
         "source",
         nargs="?",
         help="Inline source, or a path to a source file (runs by default if the file exists); if omitted, reads stdin or starts REPL",
@@ -469,6 +482,8 @@ def main(argv: list[str] | None = None) -> int:
         interpreter.print_hook = stream
         if args.max_call_depth is not None:
             interpreter.max_call_depth = args.max_call_depth
+        if args.max_steps is not None:
+            interpreter.max_steps = args.max_steps
         return interpreter
 
     def run_streaming(source: str, interpreter: Interpreter) -> str:
@@ -477,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
             interpreter,
             source_name=source_name,
             base_dir=base_dir,
+            max_steps=args.max_steps,
         )
         return ""
 
@@ -491,6 +507,7 @@ def main(argv: list[str] | None = None) -> int:
                 source_name=source_name,
                 base_dir=base_dir,
                 max_call_depth=args.max_call_depth,
+                max_steps=args.max_steps,
             )
             return ""
         if args.run:
@@ -585,6 +602,8 @@ def main(argv: list[str] | None = None) -> int:
     vm = VM()
     if args.max_call_depth is not None:
         vm.max_call_depth = args.max_call_depth
+    if args.max_steps is not None:
+        vm.max_steps = args.max_steps
     vm_functions: dict[str, FunctionInfo] = {}
     vm_signatures: dict[str, FunctionSignature] = {}
     explain = args.explain

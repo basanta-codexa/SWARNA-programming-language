@@ -9,6 +9,7 @@ from compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExp
 from compiler.builtins import SHARED_BUILTINS
 from compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
+from compiler.limits import limit_from_env
 from compiler.semantic.checker import BUILTIN_NAMES, annotation_for_type
 from runtime.builtins import call_builtin
 from runtime.collections import MISSING, call_collection_method
@@ -75,7 +76,7 @@ class Function:
 
 
 class Interpreter:
-    def __init__(self) -> None:
+    def __init__(self, max_steps: int | None = None) -> None:
         self.global_env: dict[str, Value] = {}
         self.global_constant: dict[str, bool] = {}
         self.global_annotations: dict[str, TypeAnnotation] = {}
@@ -92,6 +93,12 @@ class Interpreter:
         self.inferred_types: dict[int, TypeAnnotation] = {}
         self.call_depth = 0
         self.max_call_depth = 200
+        self.max_steps = (
+            max_steps
+            if max_steps is not None
+            else limit_from_env("SWARNA_MAX_STEPS")
+        )
+        self.steps = 0
 
     def eval(
         self,
@@ -107,6 +114,7 @@ class Interpreter:
         self.constant = self.global_constant
         self.annotations = self.global_annotations
         self.methods = {}
+        self.steps = 0
         seen: set[str] = set()
         for stmt in program.statements:
             if not isinstance(stmt, FunctionDeclaration):
@@ -192,7 +200,23 @@ class Interpreter:
             self.print_hook(output)
         return output
 
+    def _check_step_limit(self, span) -> None:
+        if self.max_steps is None:
+            return
+        self.steps += 1
+        if self.steps > self.max_steps:
+            raise SwarnaRuntimeError(
+                f"Execution step limit of {self.max_steps} exceeded",
+                span,
+                hint=(
+                    "Raise the limit with --max-steps or "
+                    "SWARNA_MAX_STEPS if the program should run longer."
+                ),
+                category="runtime-limit",
+            )
+
     def eval_statement(self, stmt: Statement) -> None:
+        self._check_step_limit(stmt.span)
         if isinstance(stmt, (StructDeclaration, EnumDeclaration, ImplDeclaration)):
             return
         if isinstance(stmt, FieldAssignment):
@@ -1069,6 +1093,7 @@ class Interpreter:
         )
 
     def eval_expression(self, expr: Expression) -> Value:
+        self._check_step_limit(expr.span)
         value = self._eval_expression_impl(expr)
         annotation = self.inferred_types.get(id(expr))
         if annotation_has_float(annotation) and (

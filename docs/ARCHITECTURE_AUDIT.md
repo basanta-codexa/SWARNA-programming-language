@@ -194,8 +194,9 @@ are no custom heap-managed object types.
 
 Environments are Python dicts copied at function call boundaries. The VM also
 maintains an operand stack, try-handler stack, catch-scope stack, and iterator
-frames. No resource limits are currently configured beyond call-depth limits
-and Python recursion limits.
+frames. The 0.9.0 release added configurable call-depth, evaluation-step, and
+parser-nesting limits; these are reliability controls, not a security sandbox.
+Python recursion limits still apply to the parser and interpreter.
 
 ## 7. Diagnostics
 

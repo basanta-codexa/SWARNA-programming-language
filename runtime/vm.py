@@ -10,6 +10,7 @@ from typing import Any, Callable
 from compiler.bytecode.instructions import Instruction, Op
 from compiler.bytecode.program import CompiledProgram, FunctionInfo
 from compiler.diagnostics import SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
+from compiler.limits import limit_from_env
 from runtime.builtins import call_builtin
 from runtime.collections import MISSING, call_collection_method
 from runtime.csv import read_csv_data
@@ -73,7 +74,7 @@ class CatchScope:
 
 
 class VM:
-    def __init__(self) -> None:
+    def __init__(self, max_steps: int | None = None) -> None:
         self.stack: list[Value] = []
         self.env: dict[str, Value] = {}
         self.constant: set[str] = set()
@@ -89,6 +90,12 @@ class VM:
         self.match_frames: list[MatchFrame] = []
         self.call_depth = 0
         self.max_call_depth = 200
+        self.max_steps = (
+            max_steps
+            if max_steps is not None
+            else limit_from_env("SWARNA_MAX_STEPS")
+        )
+        self.steps = 0
 
     def _pop(self, ins: Instruction) -> Value:
         try:
@@ -192,6 +199,7 @@ class VM:
         self.catch_scopes = []
         self.match_frames = []
         self.call_depth = 0
+        self.steps = 0
         try:
             self._execute(program.instructions, allow_return=False)
         finally:
@@ -264,6 +272,18 @@ class VM:
         while ip < code_size:
             ins = instructions[ip]
             ip += 1
+            if self.max_steps is not None:
+                self.steps += 1
+                if self.steps > self.max_steps:
+                    raise SwarnaRuntimeError(
+                        f"Execution step limit of {self.max_steps} exceeded",
+                        ins.span,
+                        hint=(
+                            "Raise the limit with --max-steps or "
+                            "SWARNA_MAX_STEPS if the program should run longer."
+                        ),
+                        category="runtime-limit",
+                    )
             try:
                 op = ins.op
                 if op == Op.CALL:

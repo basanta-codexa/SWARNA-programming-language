@@ -50,6 +50,11 @@ EXPLANATIONS: dict[str, str] = {
         "holds one element type. Make both sides the same type; for example, write "
         "`1.0` instead of `1` when you need a Float."
     ),
+    "runtime-limit": (
+        "The program exceeded a configured resource limit. These limits are "
+        "reliability controls for runaway loops and recursion, not a security "
+        "sandbox. Raise the limit only when the program is expected to run longer."
+    ),
 }
 
 
