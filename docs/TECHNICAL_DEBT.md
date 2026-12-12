@@ -1,141 +1,141 @@
 # SWARNA Technical Debt Register
 
-**Date:** 2026-11-27
+**Date:** 2026-12-12
 
-**Status:** verified snapshot at commit `516f056`.
+**Status:** verified snapshot at release `0.9.0` (`3813115`). Documentation-only
+changes after that commit do not alter the evidence below.
 
-**Method:** source inspection, test runs, CI records, and command-line checks.
+**Method:** source inspection, the full test suite, coverage, CI configuration,
+release assets, and command-line checks.
 
-**Purpose:** rank known debt so work can proceed in small, reviewable steps.
-
-This register describes current debt. It does not propose a large rewrite. Each
-item includes evidence, impact, and the smallest useful next step. Items tied to
-future 1.0 features are marked deferred rather than treated as defects.
+**Purpose:** rank known debt so work proceeds in small, reviewable steps. This
+register does not propose a large rewrite. Each open item includes evidence,
+impact, and the smallest useful next step. Resolved items stay in the table so
+the history is not lost.
 
 ## 1. Severity scale
 
 | Severity | Meaning |
 |---|---|
 | High | User-visible correctness, safety, or release-blocking risk |
-| Medium | Maintainability, portability, or credibility risk for a portfolio release |
+| Medium | Maintainability, portability, or credibility risk |
 | Low | Polish or deferred feature work with limited current impact |
+| Deferred | Planned 1.0 work that should not start without evidence and an ADR |
 
 ## 2. Debt register
 
 | ID | Severity | Area | Debt | Evidence | Smallest next step |
 |---|---|---|---|---|---|
-| D01 | High | Packaging | Generic top-level packages `compiler` and `runtime` are collision-prone | `pyproject.toml:22` includes `compiler*` and `runtime*` | Decide namespace policy; if migration is approved, add ADR before moving files |
-| D02 | High | Architecture | Package-level dependency inversion between compiler and runtime | `compiler/semantic/checker.py:43` imports `runtime.values`; `runtime/interpreter.py:7-12` and `runtime/vm.py:10-15` import `compiler.*` | Write an ADR defining allowed dependency direction |
-| D03 | High | Diagnostics | RESOLVED — stable codes, severity, and secondary labels added | `7847591`, `1fdeaf3`, `5b91f7b`; `DiagnosticCode`, `DiagnosticSeverity`, `DiagnosticLabel` in `compiler/diagnostics.py`; 961 tests pass and CLI output unchanged | None; optionally surface codes in a future CLI flag |
-| D04 | High | Testing | RESOLVED — coverage measured and gated in CI | `5eff6db`; `coverage>=7` declared as a dev dependency and every CI job runs `--fail-under=90` against a 93% baseline | None; raise the floor only after low-coverage areas are triaged |
-| D05 | High | Release | RESOLVED — 0.2.0 section cut with migration notes | `039c086`; `CHANGELOG.md` has `[Unreleased]` then `[0.2.0] - 2026-11-27` with Added/Changed/Fixed/Migration Notes | None; keep `[Unreleased]` empty between releases |
-| D06 | Medium | VM | No bytecode verifier or serialized bytecode format | no verifier module; VM consumes in-memory `CompiledProgram`; 60 opcodes exist | Document actual opcode stack effects before designing verification |
-| D07 | Medium | Architecture | PARTIAL — HIR phase 1 done; backends still consume AST | `compiler/hir/` with nodes and full AST lowering at `1909ee8`; ADR 0002 at `4a96764`; both examples lower with checker-matching types | Approve a phase-2 ADR before migrating either backend to HIR |
-| D08 | Medium | Runtime | Builtin dispatch is duplicated in interpreter and VM | `Interpreter.eval_call()` and VM builtin opcodes implement overlapping behavior | Add a shared builtin specification/helper table where practical; preserve parity |
-| D09 | Medium | Testing | RESOLVED — generic table-driven parity harness added | `bbe7229`; `tests/test_engine_parity_table.py` has `run_both_engines()` plus 8 cases; 941 tests OK on 3.10/3.13/3.14 | Extend `CASES` when new language features land |
-| D10 | Medium | Testing | No golden fixtures, property-based tests, fuzz tests, or benchmarks | `tests/golden/`, fuzz harnesses, and benchmark suite are absent | Add golden fixtures first; fuzz/property work after release gates are stable |
-| D11 | Medium | CI | CI has no lint, type-check, coverage, dependency scan, or docs-example checks | `.github/workflows/ci.yml` runs tests, build, install, CLI smoke only | Add one check at a time, starting with `git diff --check`/compileall and coverage baseline |
-| D12 | Medium | Documentation | PARTIAL — ADR directory exists, spec docs still missing | `docs/decisions/` with `TEMPLATE.md` and `0001-cli-grammar.md` at `82e3271`; no `LANGUAGE_SPEC.md`, `GRAMMAR.md`, `TYPE_SYSTEM.md`, or `SECURITY.md` | Write `LANGUAGE_SPEC.md` and `GRAMMAR.md` from `docs/EXISTING_LANGUAGE_BEHAVIOR.md` |
-| D13 | Medium | Documentation | The production blueprint is untracked in the repo root | `SWARNA_1.0_Production_Engineering_Blueprint.md` is untracked | Decide whether to move it under `docs/` and track it |
-| D14 | Medium | Compatibility | RESOLVED — reserved builtins documented as a migration note | `039c086`; `CHANGELOG.md` Migration Notes cover `first`, `last`, `sum`, `append`, `upper`, `lower`, `contains`, `split` | Repeat the guidance in a language spec when one exists |
-| D15 | Medium | CLI | RESOLVED — CLI grammar settled in ADR 0001 | `82e3271`; `docs/decisions/0001-cli-grammar.md` keeps flags canonical and allows subcommands only as additive aliases | None until a versioned migration is proposed |
-| D16 | Medium | Robustness | No parser nesting/input-size limits; VM has call-depth but no instruction/memory limits | parser recursion and VM dispatch are unbounded by policy; CPython recursion eventually raises `RecursionError` | Define configurable limits as a reliability feature, not a security sandbox |
-| D17 | Low | Runtime | `format_value` handles cycles but deep acyclic nesting can still hit Python recursion limits | `runtime/values.py` uses recursive formatting with a cycle set only | Add depth guard with a clear diagnostic if it becomes user-visible |
-| D18 | Low | Examples | RESOLVED — two realistic examples now covered | `9f42b0b`; `examples/language_tour.sw` plus `team_averages.sw`; 4 tests in `tests/test_examples.py` | Extend the tour when new language features land |
-| D19 | Deferred | Language | Structs, enums, generics, closures, methods, and modules implemented; traits, optional types, and `Result` still absent | `eaf3638`–`b7c7bf3` delivered structs, `645f6aa`–`516f056` enums and matching, and the 0.6.0 module work added flat sibling-file imports with `pub` visibility; remaining constructs absent from AST, checker, runtime, and docs | Treat as blueprint Tasks 7–11 with ADRs; do not implement prematurely |
-| D20 | Deferred | VM | No GC, optimizer, debugger, formatter, linter, or LSP | absent; blueprint §6–§9 proposes them | Gate behind correctness, benchmarks, and explicit ADRs |
+| D01 | High | Packaging | Generic top-level packages `compiler` and `runtime` are collision-prone | `pyproject.toml` includes `compiler*` and `runtime*`; imports use top-level names | Approve a namespace ADR, then migrate to `swarna.compiler` and `swarna.runtime` with a full-suite parity check |
+| D02 | High | Architecture | The compiler and runtime depend on each other | `compiler/semantic/checker.py` imports `runtime.values`; `runtime/interpreter.py` and `runtime/vm.py` import compiler modules | Record the allowed direction in an ADR; move shared value helpers to a neutral module if the ADR requires it |
+| D03 | Resolved | Diagnostics | Stable codes, severity, and secondary labels are implemented | `DiagnosticCode`, `DiagnosticSeverity`, and `DiagnosticLabel` in `compiler/diagnostics.py`; CLI output unchanged; tests assert codes | None; optionally expose codes in a future CLI flag |
+| D04 | Resolved | Testing | Coverage is measured and gated in CI | `coverage run` and `--fail-under=90` in CI; current total is 93% under the CI source filter | Raise the floor only after low-coverage areas are triaged |
+| D05 | Resolved | Release | The release process is exercised end to end | `v0.9.0` release has six assets and `SHA256SUMS`; CI and Pages pass | Keep `[Unreleased]` empty between releases |
+| D06 | Medium | VM | No bytecode verifier or serialized bytecode format | The VM consumes in-memory `CompiledProgram`; no verifier module or format version exists | Document opcode stack effects, then design a verifier before serialization |
+| D07 | Medium | Architecture | HIR phase 1 exists, but both backends still consume the AST | `compiler/hir/` lowers the AST; interpreter and VM import `compiler.ast` and bytecode | Approve a phase-2 ADR before migrating either backend |
+| D08 | Resolved | Runtime | Builtin dispatch is shared | `compiler/builtins.py`, `runtime/builtins.py`, and `Op.BUILTIN`; both engines call the same implementation | Extend the shared table when a builtin is added |
+| D09 | Resolved | Testing | A table-driven interpreter/VM parity harness exists | `tests/test_engine_parity_table.py` has 41 cases plus dedicated parity tests | Add a case when a language feature lands |
+| D10 | Medium | Testing | No golden fixtures, property-based tests, fuzz tests, or benchmark tracking | `tests/golden/` and fuzz/property harnesses are absent; `scripts/benchmark.py` is manual | Add golden fixtures first, then a seeded fuzz smoke test and CI benchmark artifact |
+| D11 | Resolved | CI | CI has formatting, linting, coverage, build, wheel smoke, binary, and extension checks | `.github/workflows/ci.yml`; 15 test jobs across three operating systems and five Python versions | Add checks only when they cover a new risk |
+| D12 | Partial | Documentation | The language specification and grammar now exist; type-system and security documents do not | `docs/LANGUAGE_SPEC.md` and `docs/GRAMMAR.md` are present; `TYPE_SYSTEM.md` and `SECURITY.md` are absent | Write `TYPE_SYSTEM.md` from the checker, then a security and reliability note |
+| D13 | Medium | Documentation | The production blueprint is untracked in the repository root | `SWARNA_1.0_Production_Engineering_Blueprint.md` is untracked | Decide whether to move it under `docs/` and track it, or remove it from the workspace |
+| D14 | Resolved | Compatibility | Reserved builtins are documented as a migration note | `CHANGELOG.md` migration notes cover `first`, `last`, `sum`, `append`, `upper`, `lower`, `contains`, and `split` | Repeat the rule in a future compatibility note |
+| D15 | Resolved | CLI | The CLI grammar is settled in an ADR | `docs/decisions/0001-cli-grammar.md` keeps flags canonical and subcommands additive | Revisit only for a versioned migration |
+| D16 | Medium | Robustness | Parser nesting is guarded, but there are no explicit instruction, memory, or input-size limits | `parse_program` converts `RecursionError` into a syntax diagnostic; the VM has `max_call_depth` but no instruction budget | Define configurable execution limits as a reliability feature, not a security sandbox |
+| D17 | Resolved | Runtime | Deep and cyclic value formatting is bounded | `MAX_FORMAT_DEPTH` and cycle markers in `runtime/values.py` | None |
+| D18 | Resolved | Examples | Realistic examples are covered on both engines | `examples/language_tour.sw`, `team_averages.sw`, and the report example have parity tests | Extend the tour when a feature lands |
+| D19 | Deferred | Language | Traits, optional values, and `Result` are absent | No AST, checker, or runtime support; the blueprint treats them as later tasks | Require ADRs and user evidence before starting |
+| D20 | Deferred | VM | No GC, optimizer, debugger, or serialized bytecode | Absent; the blueprint proposes them for later milestones | Gate behind correctness, benchmarks, and ADRs |
+| D21 | Medium | Release trust | Binaries and the VS Code package are not code-signed | `docs/SIGNING.md` describes the required certificates and secrets; release assets are unsigned | Obtain signing credentials; the workflow is already structured for it |
+| D22 | Medium | Distribution | There is no automated package-index release | `.github/workflows/release.yml` publishes GitHub assets only; source installs use `pip install -e .` | Add trusted publishing to PyPI after credentials and a release dry run |
+| D23 | Resolved | Documentation | The audit documents no longer mislead readers | `docs/TEST_BASELINE.md` now reports 1523 tests at `3813115`; the behavior document is marked historical and points to the spec | Keep the baseline current at each release |
 
-## 3. Detailed notes on high-severity items
+## 3. Current evidence
 
-### D01–D02: packaging and layering
+Local verification at `0.9.0`:
 
-The distribution currently installs top-level `compiler` and `runtime`
-packages. These names are generic and can collide with unrelated packages in a
-user environment. The dependency direction is also mixed: the semantic checker
-imports `runtime.values`, while runtime modules import compiler modules.
+```text
+python -m pytest -q
+1523 passed, 2 skipped, 566 subtests passed
 
-This is not a correctness bug today — tests and wheel installation pass — but
-it is a maintainability and packaging risk. The smallest evidence-based step is
-to record allowed dependency direction in an ADR before moving files.
+python -m coverage run --source=compiler,runtime,swarna,swarna_lsp \
+    -m unittest discover -s tests
+python -m coverage report --fail-under=90
+TOTAL  93%
+```
 
-### D03: diagnostic structure
+Python matrix:
 
-RESOLVED. `DiagnosticError` now carries `code`, `severity`, and `labels` in
-addition to `message`, `span`, `hint`, `category`, `explanation`, and optional
-external source text. Codes are stable strings (`E0001`–`E0402`) derived from
-category or error class, and `DiagnosticLabel` holds a secondary span plus
-message. Tests assert codes on real parser, checker, interpreter, and VM
-errors, while rendered CLI output stays unchanged. This satisfies blueprint
-§5.4 at the data-model level.
+```text
+py -3.10 -m unittest discover -s tests   OK
+py -3.13 -m unittest discover -s tests   OK
+py -3.14 -m unittest discover -s tests   OK
+```
 
-### D04: coverage measurement
+The suite contains 76 test modules. CI runs the same suite on Ubuntu, Windows,
+and macOS for Python 3.10 through 3.14, plus a formatting/linting job, a
+standalone-binary build, and a VS Code extension package.
 
-Measured at `5eff6db`: 4,111 statements, 299 missed, 93% statement coverage
-across `compiler/`, `runtime/`, and `swarna/` (docs/TEST_BASELINE.md §4.5). This
-clears the blueprint's 85% core target. `coverage>=7` is a declared dev
-dependency and all 15 CI jobs enforce `--fail-under=90`. Low-coverage areas are
-the CLI REPL branches (77%), `runtime/values.py` (89%), and the VM (89%); the
-floor should only be raised after those are triaged.
+Release `v0.9.0` contains:
 
-### D05: release shape
+- `swarna-linux-x86_64`
+- `swarna-macos-arm64`
+- `swarna-macos-x86_64`
+- `swarna-windows-x86_64.exe`
+- `swarna-vscode.vsix`
+- `SHA256SUMS`
 
-RESOLVED at `039c086`. The changelog now has an empty `[Unreleased]` section
-followed by a dated `0.2.0` section with Added, Changed, Fixed, Documentation,
-and Migration Notes. `swarna.__version__` is now `0.2.0`, so the installed
-version matches the release section; tagging the release remains a separate
-step.
+The browser playground deploys from the Pages workflow and embeds the current
+Python sources through `playground/swarna_sources.json`.
 
-## 4. Debt already retired
+## 4. Detailed notes on high-severity items
 
-Earlier high-severity debt was fixed and verified. It should not be reopened
-without new evidence:
+### D01: package names
 
-- host Python tracebacks from huge integers and cyclic values
-- `try`/`catch` handler corruption on `break`/`continue`
-- interpreter/VM scoping divergence
-- unsound function-order inference, definite assignment, empty-map refinement
-- `Float` annotation/inference storage mismatch
-- CLI output buffering on errors
-- `--vm` REPL state loss
-- CSV BOM/non-finite parsing errors
-- stale design-principle contradictions
-- duplicate test classes after `unittest.main()`
-- narrow CI matrix and no wheel smoke test
-- accumulated `[Unreleased]` changelog entries cut into a `0.2.0` section (`039c086`)
-- reserved builtin names documented as a migration note (`039c086`)
-- coverage baseline measured at 93% and enforced at a 90% CI floor (`c373805`, `bbe7229`, `5eff6db`), refreshed to 94% at `516f056`
-- generic interpreter/VM parity harness (`bbe7229`)
-- CLI grammar settled in ADR 0001 (`82e3271`)
-- language-tour example added and tested in both engines (`9f42b0b`)
-- structured diagnostic codes, severity, and labels with unchanged CLI output (`7847591`, `1fdeaf3`, `5b91f7b`)
-- typed HIR phase 1: ADR 0002 and full AST lowering verified on both examples (`4a96764`–`1909ee8`)
-- structs end to end: spec, parser, checker, runtime, both engines, parity (`d407d69`–`b7c7bf3`)
-- enums and matching end to end: spec, parser, checker, runtime, bytecode, both engines, parity (`645f6aa`–`516f056`)
+The distribution installs `compiler` and `runtime` as top-level packages. Both
+names are generic and can collide with unrelated projects in a user environment.
+The current tests pass and the wheel installs correctly, so this is a
+maintainability and packaging risk, not a correctness bug.
+
+The smallest useful step is an ADR that chooses between:
+
+1. a fully namespaced layout (`swarna.compiler`, `swarna.runtime`), or
+2. a compatibility layer that keeps top-level imports while the real packages
+   move under `swarna`.
+
+Either choice must preserve the CLI, the playground manifest, the LSP entry
+point, and the public install paths.
+
+### D02: dependency direction
+
+The semantic checker imports value helpers from the runtime, while both runtime
+backends import compiler AST, bytecode, and diagnostics. This is a cycle at the
+package level. It does not cause an import failure today because Python resolves
+the modules at runtime, but it makes the architecture harder to explain and
+test in isolation.
+
+The smallest useful step is an ADR that states the allowed direction. If shared
+value helpers are the only compiler-to-runtime dependency, moving those helpers
+into a neutral `core` module removes the cycle without touching either engine's
+execution model.
 
 ## 5. Prioritized next steps
 
-Before calling the project portfolio-ready:
+1. Settle D01 and D02 in an ADR, then migrate packages only if the ADR approves
+   it.
+2. Extend D10 with golden fixtures, a seeded fuzz smoke test, and benchmark
+   tracking in CI.
+3. Close D16 with configurable parser and VM limits.
+4. Finish D12 with `TYPE_SYSTEM.md` and `SECURITY.md`.
+5. Decide D13 so the untracked blueprint has a clear home.
+6. Unblock D21 and D22 only when credentials are available.
 
-1. Create `docs/TECHNICAL_DEBT.md` — this document (done).
-2. Cut a 0.2.0 changelog section with migration notes for reserved builtins — done at `039c086`.
-3. Add a coverage baseline as a dev-only measurement — done at `c373805`, refreshed at `bbe7229`.
-4. Add a generic interpreter/VM parity harness — done at `bbe7229`.
-5. Choose the CLI grammar (flags vs subcommands) in an ADR — done at `82e3271`.
-6. Add a language-tour example and test it in both engines — done at `9f42b0b`.
-7. Turn the coverage baseline into a CI gate after declaring coverage as a dev dependency — done at `5eff6db` (D04).
-8. Bump the package version to `0.2.0` to match the changelog section — done after `5eff6db`.
-9. Add structured diagnostic codes, severity, and labels — done at `5b91f7b` (Task 3).
-10. Design and implement typed HIR phase 1 — done at `1909ee8` (Task 4); backend migration needs a new ADR.
-11. Specify and implement structs — done at `b7c7bf3` (Task 5); struct HIR nodes and methods remain deferred.
-12. Specify and implement enums and pattern matching — done at `516f056` (Task 6); HIR enum nodes and additional pattern forms remain deferred.
-
-Longer-term blueprint work (HIR backend migration, verifier, additional pattern
-forms, module packages and qualified access, tooling, GC) should start only
-after these smaller items are complete.
+Traits, optional values, `Result`, a package manager, and a debugger remain
+deferred until user testing shows they are the next real blocker.
 
 ## 6. Source of truth
 
 This register is evidence-based. When an item is fixed, update it with the
 commit hash and verification command rather than deleting the history. When a
-proposed blueprint feature conflicts with current behavior, record the conflict
-in an ADR before implementing it.
+proposed feature conflicts with current behavior, record the conflict in an ADR
+before implementing it.

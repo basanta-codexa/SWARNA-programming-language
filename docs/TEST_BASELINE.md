@@ -1,282 +1,274 @@
 # SWARNA Test Baseline
 
-**Date:** 2026-11-27
+**Date:** 2026-12-12
 
-**Status:** verified snapshot at commit `516f056`.
+**Status:** verified snapshot at release `0.9.0` (`3813115`).
 
-**Purpose:** record the current test surface, exact commands, pass counts,
-coverage areas, and gaps before adding new layers from the production blueprint.
+**Purpose:** record the test surface, exact commands, pass counts, coverage, and
+gaps for the current release. Update this file whenever the test runner,
+supported Python versions, CI steps, or release gates change.
 
 ## 1. Framework and commands
 
-The project uses the Python standard library `unittest` only. There is no
-`pytest`, `tox`, `nox`, Hypothesis, lint, or type-check configuration in the
-repository. Coverage is declared as a dev dependency and enforced in CI with a
-90% floor; the same commands work locally.
+The project uses the standard-library `unittest` runner as its canonical test
+framework. Tests use `subTest` for table-driven cases. `pytest` is useful
+locally for collection and filtering, but CI runs `unittest`.
 
-Canonical full-suite commands:
+Canonical full-suite command:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 1090 tests ... OK
-
-python -m unittest discover -v
-# Ran 1090 tests ... OK
+# Ran 1523 tests in 6.9s
+# OK (skipped=2)
 ```
 
-Both forms work because `tests/` is a package and discovery starts at the
-repository root. The documented command in `README.md` uses `-s tests`.
+The suite also reports 566 passing subtests. The two skips are LSP tests that
+need directory symlinks, which the current Windows environment cannot create.
 
-Focused module example:
+Focused module examples:
 
 ```bash
 python -m unittest tests.test_vm -v
-# Ran 140 tests ... OK
+python -m unittest tests.test_type_checker -v
+python -m unittest tests.test_cli -v
 ```
 
-Direct file execution also works for the previously repaired files:
+Coverage uses the same source roots as CI:
 
 ```bash
-python tests/test_interpreter.py   # 151 tests, OK
-python tests/test_type_checker.py  # 183 tests, OK
-python tests/test_vm.py            # 140 tests, OK
+python -m coverage run --source=compiler,runtime,swarna,swarna_lsp \
+    -m unittest discover -s tests
+python -m coverage report --fail-under=90
 ```
 
 ## 2. Local and CI verification
 
-Local runs were executed on Python:
+Local runs at `0.9.0`:
 
-| Version | Result |
+| Python | Result |
 |---|---|
-| 3.10 | 1090 tests, OK |
-| 3.13 | 1090 tests, OK |
-| 3.14.1 | 1090 tests, OK |
+| 3.10 | 1523 tests, OK |
+| 3.13 | 1523 tests, OK |
+| 3.14 | 1523 tests, OK |
 
-Python 3.11 and 3.12 are not installed locally, but CI covers them.
+CI (`.github/workflows/ci.yml`) runs four jobs:
 
-CI (`.github/workflows/ci.yml`) runs on:
+1. `test`: Ubuntu, Windows, and macOS, each on Python 3.10 through 3.14.
+   Every job runs the full suite, measures coverage with a 90% floor, builds a
+   wheel, installs it, and smoke-tests `swarna --version` and
+   `swarna --run "print(1 + 2)"`.
+2. `quality`: checks `swarna fmt --check` and `swarna lint` over every example.
+3. `binary`: builds the standalone executable.
+4. `extension`: packages and verifies the VS Code extension.
 
-- Ubuntu, Windows, macOS
-- Python 3.10, 3.11, 3.12, 3.13, 3.14
-
-Each matrix job performs:
-
-1. `python -m unittest discover -s tests -v`
-2. `python -m build`
-3. `python -m pip install dist/*.whl`
-4. `swarna --version`
-5. `swarna --run "print(1 + 2)"`
-
-CI runs #71, #72, and #74 completed successfully for the matrix-expanding and
-audit commits. No skipped or expected-failure tests are currently recorded.
+That is 15 test cells plus the three auxiliary jobs. The `v0.9.0` tag run
+completed all of them successfully.
 
 ## 3. Test inventory
 
-There are 40 Python test files. Per-module counts verified by direct
-`python -m unittest <module>` invocation:
+The suite contains 76 test modules and 1523 collected tests. Counts were
+collected with `python -m pytest --collect-only -q` and match `unittest`
+discovery.
 
-| Module | Tests | Area |
-|---|---:|---|
-| `tests.lexer.test_lexer` | 30 | tokens, literals, escapes, diagnostics |
-| `tests.lexer.test_tokens` | 3 | token representation |
-| `tests.parser.test_parser` | 88 | grammar, AST shapes, syntax errors |
-| `tests.test_chained_comparisons` | 4 | comparison-chain diagnostics |
-| `tests.test_checker_order` | 3 | order-independent return inference |
-| `tests.test_cli` | 83 | CLI modes, REPL, errors, streaming, file handling |
-| `tests.test_codegen` | 46 | bytecode emission |
-| `tests.test_csv` | 23 | CSV parsing and typed cells |
-| `tests.test_definite_assignment` | 7 | definite-assignment analysis |
-| `tests.test_diagnostics` | 47 | spans, hints, rendering, codes, severity, labels, error types |
-| `tests.test_docs` | 2 | docs contradiction guards |
-| `tests.test_duplicate_declarations` | 5 | duplicate bindings/map keys |
-| `tests.test_engine_parity` | 7 | interpreter/VM exception parity |
-| `tests.test_engine_parity_table` | 1 | generic interpreter/VM output and environment parity |
-| `tests.test_enum_codegen` | 5 | enum bytecode emission and scoped payload bindings |
-| `tests.test_enums_checker` | 27 | enum checking, payload rules, and exhaustiveness |
-| `tests.test_enums_parser` | 8 | enum/match lexing and parsing |
-| `tests.test_enums_runtime` | 19 | enum values, interpreter behavior, and VM execution |
-| `tests.test_examples` | 4 | runnable examples and VM parity |
-| `tests.test_files` | 2 | BOM-aware file reading |
-| `tests.test_float_coercion` | 10 | Float storage/annotation coercion |
-| `tests.test_hir_lowering` | 22 | HIR expression, statement, control-flow, and example lowering |
-| `tests.test_hir_nodes` | 8 | frozen HIR node vocabulary |
-| `tests.test_host_exceptions` | 5 | host traceback boundary |
-| `tests.test_identifier_syntax` | 3 | identifier rules |
-| `tests.test_index_diagnostics` | 4 | index error span parity |
-| `tests.test_interpreter` | 151 | interpreter semantics |
-| `tests.test_list_assignment` | 7 | mutable list index assignment |
-| `tests.test_list_builtins` | 23 | `append`, `first`, `last`, `sum` |
-| `tests.test_list_slices` | 8 | list slicing |
-| `tests.test_map_iteration` | 3 | map mutation during iteration |
-| `tests.test_map_refinement` | 5 | empty-map refinement |
-| `tests.test_packaging` | 6 | pyproject, CLI script, CI matrix/build/coverage gates |
-| `tests.test_print_args` | 7 | multi-argument `print` |
-| `tests.test_print_expression` | 7 | `print` as expression |
-| `tests.test_reserved_words` | 6 | keyword-name diagnostics |
-| `tests.test_string_builtins` | 19 | `upper`, `lower`, `contains`, `split` |
-| `tests.test_string_slices` | 7 | string slicing |
-| `tests.test_struct_codegen` | 4 | struct bytecode emission |
-| `tests.test_struct_values` | 10 | struct runtime value and formatting |
-| `tests.test_structs` | 26 | struct lexing, parsing, checking, and execution |
-| `tests.test_suite_layout` | 1 | no test classes after `unittest.main()` |
-| `tests.test_type_checker` | 183 | types, inference, semantic errors |
-| `tests.test_value_cycles` | 5 | cyclic value formatting |
-| `tests.test_values` | 6 | value formatting |
-| `tests.test_vm` | 140 | VM semantics and diagnostics |
+| Module | Tests |
+|---|---:|
+| `tests/lexer/test_lexer.py` | 32 |
+| `tests/lexer/test_tokens.py` | 3 |
+| `tests/parser/test_parser.py` | 97 |
+| `tests/test_chained_comparisons.py` | 4 |
+| `tests/test_checker_order.py` | 3 |
+| `tests/test_cli.py` | 97 |
+| `tests/test_cli_aliases.py` | 15 |
+| `tests/test_codegen.py` | 46 |
+| `tests/test_compound_assignment.py` | 10 |
+| `tests/test_csv.py` | 23 |
+| `tests/test_csv_writing.py` | 9 |
+| `tests/test_dates.py` | 8 |
+| `tests/test_definite_assignment.py` | 7 |
+| `tests/test_diagnostics.py` | 49 |
+| `tests/test_docs.py` | 5 |
+| `tests/test_duplicate_declarations.py` | 5 |
+| `tests/test_engine_parity.py` | 7 |
+| `tests/test_engine_parity_table.py` | 1 |
+| `tests/test_enum_codegen.py` | 5 |
+| `tests/test_enums_checker.py` | 27 |
+| `tests/test_enums_parser.py` | 8 |
+| `tests/test_enums_runtime.py` | 19 |
+| `tests/test_examples.py` | 7 |
+| `tests/test_files.py` | 2 |
+| `tests/test_float_coercion.py` | 10 |
+| `tests/test_formatter.py` | 12 |
+| `tests/test_function_values_checker.py` | 24 |
+| `tests/test_function_values_codegen.py` | 4 |
+| `tests/test_function_values_parser.py` | 8 |
+| `tests/test_function_values_runtime.py` | 32 |
+| `tests/test_generics_checker.py` | 17 |
+| `tests/test_generics_codegen.py` | 4 |
+| `tests/test_generics_parser.py` | 10 |
+| `tests/test_generics_runtime.py` | 17 |
+| `tests/test_hir_lowering.py` | 22 |
+| `tests/test_hir_nodes.py` | 8 |
+| `tests/test_host_exceptions.py` | 9 |
+| `tests/test_identifier_syntax.py` | 3 |
+| `tests/test_index_diagnostics.py` | 4 |
+| `tests/test_interpolation.py` | 13 |
+| `tests/test_interpreter.py` | 151 |
+| `tests/test_json.py` | 11 |
+| `tests/test_language_spec.py` | 1 |
+| `tests/test_linter.py` | 24 |
+| `tests/test_list_assignment.py` | 7 |
+| `tests/test_list_builtins.py` | 23 |
+| `tests/test_list_slices.py` | 8 |
+| `tests/test_lsp.py` | 42 |
+| `tests/test_map_iteration.py` | 3 |
+| `tests/test_map_refinement.py` | 5 |
+| `tests/test_methods_checker.py` | 14 |
+| `tests/test_methods_codegen.py` | 3 |
+| `tests/test_methods_parser.py` | 7 |
+| `tests/test_methods_runtime.py` | 15 |
+| `tests/test_modules.py` | 22 |
+| `tests/test_multi_error.py` | 8 |
+| `tests/test_packaging.py` | 17 |
+| `tests/test_playground.py` | 8 |
+| `tests/test_print_args.py` | 7 |
+| `tests/test_print_expression.py` | 7 |
+| `tests/test_reserved_words.py` | 6 |
+| `tests/test_stdlib_builtins.py` | 24 |
+| `tests/test_string_builtins.py` | 19 |
+| `tests/test_string_slices.py` | 7 |
+| `tests/test_struct_codegen.py` | 4 |
+| `tests/test_struct_values.py` | 10 |
+| `tests/test_structs.py` | 26 |
+| `tests/test_suite_layout.py` | 1 |
+| `tests/test_table_methods.py` | 11 |
+| `tests/test_tutorial.py` | 3 |
+| `tests/test_type_checker.py` | 183 |
+| `tests/test_user_testing_kit.py` | 2 |
+| `tests/test_value_cycles.py` | 5 |
+| `tests/test_values.py` | 6 |
+| `tests/test_vm.py` | 140 |
+| `tests/test_vscode_extension.py` | 9 |
 
-**Total: 1090 tests.**
+**Total: 1523 tests plus 566 subtests.**
 
-The suite layout is guarded: duplicate test classes that used to appear after
-`unittest.main()` were removed, and `tests.test_suite_layout` prevents them
-from returning.
+`tests/test_suite_layout.py` guards against duplicate test classes appearing
+after `unittest.main()`. `tests/test_language_spec.py` parses every fenced
+`swarna` example in the language specification.
 
 ## 4. Coverage by concern
 
 ### 4.1 Compiler front end
 
-- lexer tokens, spans, escapes, identifiers, comments
-- parser precedence, AST construction, syntax diagnostics
-- reserved words, chained comparisons, print-specific syntax
-- diagnostics rendering, spans, hints, categories, codes, severity, labels
-- HIR node definitions and AST-to-HIR lowering (analysis only; no backend consumes HIR)
+- lexer tokens, spans, escapes, identifiers, comments, interpolated strings
+- parser precedence, AST construction, generics, enums, structs, methods,
+  compound assignment, and syntax diagnostics
+- reserved words, chained comparisons, and print-specific syntax
+- diagnostics rendering, spans, hints, categories, codes, severity, and labels
+- HIR node definitions and AST-to-HIR lowering (analysis only; no backend
+  consumes HIR)
 
 ### 4.2 Semantic analysis
 
-- type inference, annotations, assignability, widening
-- function argument/return checking and hoisting
-- forward/mutual reference inference
-- definite assignment
-- duplicate bindings and duplicate map keys
-- empty-map refinement and scalar key enforcement
-- reserved built-in names
-- struct registration, field validation, mutability, and error codes
-- enum registration, payload validation, pattern checking, and exhaustiveness
+- type inference, annotations, assignability, widening, and Float coercion
+- function argument and return checking, hoisting, and forward/mutual inference
+- generics, function values, methods, structs, and enums
+- definite assignment, duplicate bindings, duplicate map keys, and empty-map
+  refinement
+- module resolution, `pub` visibility, and import rewriting
+- reserved built-in names and linter rules
 
 ### 4.3 Interpreter and VM
 
-- core expressions, statements, bindings, functions, control flow
-- try/catch, throw, handler cleanup, catch scope
-- list/map mutation, slicing, builtins, cycle formatting
-- numeric edge cases, Float coercion, CSV and file I/O
+- core expressions, statements, bindings, functions, and control flow
+- try/catch, throw, handler cleanup, and catch scope
+- list/map mutation, slicing, builtins, and cycle-safe formatting
+- numeric edge cases, CSV reading and writing, files, dates, JSON, and table
+  helpers
 - host-exception boundary and index error spans
-- both checked-in examples run on the interpreter and match the VM
-- struct construction, field reads, field writes, and nested paths match across engines
-- enum construction, unit/payload/wildcard arms, and scoped bindings match across engines
+- structs, enums, methods, generics, and function values across both engines
+- checked-in examples run on the interpreter and match the VM
 
-Parity is covered by `tests/test_engine_parity.py` and feature-specific paired
-tests. `tests/test_engine_parity_table.py` adds a reusable `run_both_engines()`
-helper that checks a program once and compares printed output and final
-environments across both engines over a table of representative programs.
+Parity is covered by `tests/test_engine_parity.py`,
+`tests/test_engine_parity_table.py` (41 table-driven programs), and
+feature-specific paired tests. The table harness compares printed output and
+final environments across both engines.
 
-### 4.4 CLI and packaging
+### 4.4 CLI, tooling, and packaging
 
-- all current CLI flags and modes
-- source file vs inline source detection
-- stdin source, REPL state, `--vm` REPL state
-- streaming output before errors
-- wheel metadata, console script, CI matrix/build gates
+- all current CLI flags, aliases, modes, and REPL state
+- source file vs inline source detection, stdin source, and streaming output
+- formatter, linter, and LSP behavior
+- playground manifest and browser playground source embedding
+- wheel metadata, console script, and CI matrix/build gates
 
 ### 4.5 Measured statement coverage
 
-Measured locally with `coverage.py` 7.17.5 on Python 3.14.1 at commit
-`5eff6db`. CI runs the same measurement with a gate:
+Measured locally with `coverage.py` on Python 3.14 at `0.9.0`, using the CI
+source roots `compiler,runtime,swarna,swarna_lsp`:
 
-```bash
-python -m pip install coverage
-python -m coverage erase
-python -m coverage run --source=compiler,runtime,swarna -m unittest discover -s tests
-python -m coverage report -m
-python -m coverage report --fail-under=90
+```text
+TOTAL   8144 statements   562 missed   93%
 ```
 
-The run executed all 1090 tests successfully. Statement coverage by module:
+Coverage includes tests themselves only when the `--source` filter is omitted;
+use the command in section 1 so numbers match CI. The lowest-covered modules
+are:
 
-| Module | Stmts | Miss | Cover |
-|---|---:|---:|---:|
-| `compiler/__init__.py` | 0 | 0 | 100% |
-| `compiler/ast/__init__.py` | 0 | 0 | 100% |
-| `compiler/ast/nodes.py` | 214 | 0 | 100% |
-| `compiler/bytecode/__init__.py` | 0 | 0 | 100% |
-| `compiler/bytecode/instructions.py` | 84 | 0 | 100% |
-| `compiler/bytecode/program.py` | 24 | 0 | 100% |
-| `compiler/codegen/__init__.py` | 0 | 0 | 100% |
-| `compiler/codegen/compiler.py` | 515 | 32 | 94% |
-| `compiler/csv_schema.py` | 41 | 1 | 98% |
-| `compiler/diagnostics.py` | 129 | 0 | 100% |
-| `compiler/hir/__init__.py` | 0 | 0 | 100% |
-| `compiler/hir/lower.py` | 116 | 4 | 97% |
-| `compiler/hir/nodes.py` | 129 | 0 | 100% |
-| `compiler/lexer/__init__.py` | 0 | 0 | 100% |
-| `compiler/lexer/lexer.py` | 204 | 7 | 97% |
-| `compiler/lexer/tokens.py` | 67 | 0 | 100% |
-| `compiler/parser/__init__.py` | 0 | 0 | 100% |
-| `compiler/parser/parser.py` | 613 | 23 | 96% |
-| `compiler/semantic/__init__.py` | 2 | 0 | 100% |
-| `compiler/semantic/checker.py` | 1038 | 61 | 94% |
-| `runtime/__init__.py` | 0 | 0 | 100% |
-| `runtime/csv.py` | 171 | 2 | 99% |
-| `runtime/files.py` | 18 | 3 | 83% |
-| `runtime/interpreter.py` | 635 | 53 | 92% |
-| `runtime/values.py` | 172 | 14 | 92% |
-| `runtime/vm.py` | 640 | 73 | 89% |
-| `swarna/__init__.py` | 2 | 0 | 100% |
-| `swarna/__main__.py` | 243 | 55 | 77% |
+| Module | Cover | Main uncovered area |
+|---|---:|---|
+| `runtime/files.py` | 77% | error paths for missing or unreadable files |
+| `runtime/json_support.py` | 82% | conversion failure branches |
+| `swarna/__main__.py` | 85% | interactive REPL branches |
+| `swarna_lsp/server.py` | 86% | protocol edge cases |
+| `runtime/vm.py` | 89% | rare instruction handlers |
+| `runtime/builtins.py` | 89% | argument-error paths |
 
-**Total: 5,057 statements, 328 missed, 94% statement coverage.**
-
-This exceeds the blueprint's 85% core coverage target. The lowest-covered
-modules are the CLI entry point (`swarna/__main__.py`, 77%), the VM (89%), and
-`runtime/values.py` (92%); the uncovered lines are mostly interactive REPL
-branches, rare error paths, and VM instruction handlers. A `--fail-under=90`
-gate now runs in every CI job, and `coverage>=7` is declared as a dev dependency
-so the measurement is reproducible.
+CI enforces a 90% floor. The historical 85% core target is already exceeded.
 
 ## 5. Known test gaps
 
-These are absent or incomplete and are candidates for later blueprint tasks:
+1. **Golden fixtures:** there is no `tests/golden/` tree of source and expected
+   output pairs.
+2. **Property-based tests:** no Hypothesis or equivalent generator harness.
+3. **Fuzz tests:** no seeded random-token, deep-nesting, or malformed-bytecode
+   harness.
+4. **Benchmarks:** `scripts/benchmark.py` is manual; CI does not track results.
+5. **Resource limits:** parser nesting is guarded, but execution instruction and
+   memory budgets are not configurable or tested.
+6. **Structured diagnostics:** codes, severity, and labels are asserted in
+   `tests/test_diagnostics.py`, but some older tests still assert rendered
+   strings only.
+7. **Bytecode verifier:** no verifier exists, so there are no verifier tests.
+8. **Documentation snippets:** the language specification examples are parsed,
+   but README and tutorial snippets are not all executed.
+9. **Modules and packages:** flat modules are tested; subdirectory modules and a
+   package manager are not implemented.
 
-1. **Golden fixtures** — no `tests/golden/` tree with source/expected pairs.
-2. **Property-based tests** — no Hypothesis or equivalent.
-3. **Fuzz tests** — no random token streams, deep nesting, malformed bytecode,
-   or resource-limit harness.
-4. **Benchmarks** — no reproducible performance suite.
-5. **Lint/type checks** — no configured formatter, linter, or static type
-   checker in CI.
-6. **Structured diagnostics assertions** — codes, severity, and labels are
-   asserted in `tests.test_diagnostics`, but many older tests still assert
-   rendered strings and not every raise site assigns an explicit code.
-7. **Bytecode verifier tests** — no verifier exists.
-8. **Docs example checking** — two example programs are tested; README code
-   snippets are not automatically executed.
-9. **Module/package tests** — modules and package manager are not implemented.
+## 6. Release gates
 
-## 6. Current release gates
+What CI enforces today:
 
-What CI currently enforces:
+- the full `unittest` suite passes on 15 OS/version combinations;
+- statement coverage stays at or above 90%;
+- the distribution builds and the wheel installs cleanly;
+- `swarna --version` and a simple program work from the installed wheel;
+- every example passes `swarna fmt --check` and `swarna lint`;
+- the standalone binary builds;
+- the VS Code extension packages.
 
-- full `unittest` suite passes on 15 OS/version combinations
-- statement coverage stays at or above 90%
-- distribution builds
-- wheel installs cleanly
-- `swarna --version` works from the installed wheel
-- a simple program runs from the installed CLI
+What it does not enforce:
 
-What it does **not** yet enforce from blueprint §10.7:
-
-- lint and static checks
-- fuzz smoke tests
-- golden fixture suite
-- example/docs snippet checks
-- dependency/security scans
-- performance benchmarks
+- fuzz or property tests;
+- golden fixture suites;
+- benchmark regression thresholds;
+- dependency and security scans;
+- executable documentation snippets.
 
 ## 7. Baseline conclusion
 
-The current suite is a strong regression baseline for the implemented language:
-1090 tests, all passing locally and across the declared CI matrix. The highest
-value next testing work is not more feature tests, but **test infrastructure**:
-structured diagnostic assertions, golden fixtures, property-based tests, and
-lint/type checks. The parity harness and the 90% coverage gate are in place.
-
-This baseline should be updated whenever supported Python versions, CI steps,
-or the canonical test command change.
+The suite is a strong regression baseline for the implemented language: 1523
+tests, 566 subtests, 93% statement coverage under the CI source filter, and a
+pass on Python 3.10 through 3.14. The highest-value next testing work is test
+infrastructure rather than more feature tests: golden fixtures, seeded fuzz and
+property smoke tests, benchmark tracking, and configurable execution limits.
+The parity harness and the 90% coverage gate are already in place.

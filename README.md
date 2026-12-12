@@ -133,6 +133,8 @@ its source. The [playground](playground/README.md) includes this example.
 
 ## Documentation
 
+- [Language specification](docs/LANGUAGE_SPEC.md)
+- [Grammar](docs/GRAMMAR.md)
 - [Tutorial](docs/TUTORIAL.md)
 - [Standard library](docs/STDLIB.md)
 - [Error codes](docs/ERROR_CODES.md)

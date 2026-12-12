@@ -4,9 +4,11 @@
 **Status:** descriptive baseline, not a proposed design.  
 **Source of truth:** current source, tests, and CLI behavior at commit `516f056`.
 
-This document records what SWARNA does today. It is the compatibility baseline
-for Task 1 of `SWARNA_1.0_Production_Engineering_Blueprint.md`. Future changes
-to these rules require an ADR and regression tests, not an undocumented edit.
+This document records what SWARNA did at the audit commit. The current
+normative description is [LANGUAGE_SPEC.md](LANGUAGE_SPEC.md); this file remains
+as the historical compatibility baseline for Task 1 of
+`SWARNA_1.0_Production_Engineering_Blueprint.md`. Future changes to these
+rules require an ADR and regression tests, not an undocumented edit.
 
 ## 1. Verification evidence
 
