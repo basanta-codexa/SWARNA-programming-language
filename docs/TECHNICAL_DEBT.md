@@ -27,8 +27,8 @@ the history is not lost.
 
 | ID | Severity | Area | Debt | Evidence | Smallest next step |
 |---|---|---|---|---|---|
-| D01 | Resolved | Packaging | Generic top-level packages `compiler` and `runtime` were collision-prone | ADR 0017; `pyproject.toml` includes `swarna*` and `swarna_lsp*`; imports use `swarna.compiler` and `swarna.runtime` | None; keep new modules under the `swarna` namespace |
-| D02 | Resolved | Architecture | The compiler and runtime depended on each other | ADR 0017; `swarna/compiler/values.py` is the shared value model, and `swarna.runtime` imports `swarna.compiler` one way | None; enforce the direction when adding modules |
+| D01 | Resolved | Packaging | Generic top-level packages `compiler` and `runtime` were collision-prone | ADR 0017; commit `dfa3e55`; `pyproject.toml` includes `swarna*` and `swarna_lsp*`; imports use `swarna.compiler` and `swarna.runtime` | None; keep new modules under the `swarna` namespace |
+| D02 | Resolved | Architecture | The compiler and runtime depended on each other | ADR 0017; commit `dfa3e55`; `swarna/compiler/values.py` is the shared value model, and `swarna.runtime` imports `swarna.compiler` one way | None; enforce the direction when adding modules |
 | D03 | Resolved | Diagnostics | Stable codes, severity, and secondary labels are implemented | `DiagnosticCode`, `DiagnosticSeverity`, and `DiagnosticLabel` in `swarna/compiler/diagnostics.py`; CLI output unchanged; tests assert codes | None; optionally expose codes in a future CLI flag |
 | D04 | Resolved | Testing | Coverage is measured and gated in CI | `coverage run` and `--fail-under=90` in CI; current total is 93% under the CI source filter | Raise the floor only after low-coverage areas are triaged |
 | D05 | Resolved | Release | The release process is exercised end to end | `v0.9.0` release has six assets and `SHA256SUMS`; CI and Pages pass | Keep `[Unreleased]` empty between releases |
