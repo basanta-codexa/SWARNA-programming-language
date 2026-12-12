@@ -1,11 +1,11 @@
 import unittest
 
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import SwarnaRuntimeError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import SwarnaRuntimeError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
 
 
 SOURCE = 'let m = { "a": 1, "b": 2 } for k in m { m["c"] = 3 } print(m)'

@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from runtime.files import read_text_file
-from runtime.interpreter import Interpreter
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.runtime.files import read_text_file
+from swarna.runtime.interpreter import Interpreter
 
 
 class TestFileEncoding(unittest.TestCase):

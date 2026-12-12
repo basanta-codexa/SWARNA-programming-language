@@ -1,9 +1,9 @@
 import unittest
 
-from compiler.diagnostics import SwarnaSemanticError, SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
+from swarna.compiler.diagnostics import SwarnaSemanticError, SwarnaSyntaxError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
 from tests.test_engine_parity_table import run_both_engines
 
 

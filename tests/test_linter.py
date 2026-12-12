@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from compiler.diagnostics import DiagnosticSeverity, SwarnaSyntaxError
-from compiler.linter import lint_source
+from swarna.compiler.diagnostics import DiagnosticSeverity, SwarnaSyntaxError
+from swarna.compiler.linter import lint_source
 from swarna.__main__ import main
 
 ROOT = Path(__file__).resolve().parents[1]

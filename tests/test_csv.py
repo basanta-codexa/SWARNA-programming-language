@@ -1,7 +1,7 @@
 import unittest
 
-from compiler.diagnostics import SourceSpan, SwarnaRuntimeError, render_diagnostic
-from runtime.csv import parse_csv, read_csv_data
+from swarna.compiler.diagnostics import SourceSpan, SwarnaRuntimeError, render_diagnostic
+from swarna.runtime.csv import parse_csv, read_csv_data
 
 
 SCHEMA = (("name", "String"), ("team", "String"), ("score", "Float"))

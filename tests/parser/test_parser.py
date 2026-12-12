@@ -1,9 +1,9 @@
 import unittest
 
-from compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, ExpressionStatement, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, Parameter, PrintStatement, Program, StringLiteral, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
-from compiler.diagnostics import SourceSpan, SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
+from swarna.compiler.ast.nodes import AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, ExpressionStatement, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, Parameter, PrintStatement, Program, StringLiteral, TypeAnnotation, UnaryExpression, UnitLiteral, WhileStatement
+from swarna.compiler.diagnostics import SourceSpan, SwarnaSyntaxError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
 
 
 class TestParser(unittest.TestCase):
@@ -803,7 +803,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(binding.value.span, SourceSpan(1, 37, 3))
 
     def test_parse_return_statement(self):
-        from compiler.ast.nodes import ReturnStatement
+        from swarna.compiler.ast.nodes import ReturnStatement
         program = Parser(Lexer("fn f() { return 1 }")).parse_program()
         fn = program.statements[0]
         assert isinstance(fn, FunctionDeclaration)
@@ -811,7 +811,7 @@ class TestParser(unittest.TestCase):
         self.assertIsInstance(fn.body.statements[0], ReturnStatement)
 
     def test_parse_if_expression_else_if_chain(self):
-        from compiler.ast.nodes import IfExpression
+        from swarna.compiler.ast.nodes import IfExpression
         program = Parser(Lexer("let x = if a { 1 } else if b { 2 } else { 3 }")).parse_program()
         stmt = program.statements[0]
         assert isinstance(stmt, LetStatement)
@@ -819,7 +819,7 @@ class TestParser(unittest.TestCase):
         assert isinstance(stmt.value.else_value, IfExpression)
 
     def test_parse_if_expression_elif_chain(self):
-        from compiler.ast.nodes import IfExpression
+        from swarna.compiler.ast.nodes import IfExpression
         program = Parser(Lexer("let x = if a { 1 } elif b { 2 } else { 3 }")).parse_program()
         stmt = program.statements[0]
         assert isinstance(stmt, LetStatement)
@@ -827,19 +827,19 @@ class TestParser(unittest.TestCase):
         assert isinstance(stmt.value.else_value, IfExpression)
 
     def test_parse_throw_statement(self):
-        from compiler.ast.nodes import ThrowStatement
+        from swarna.compiler.ast.nodes import ThrowStatement
         program = Parser(Lexer('throw "oops"')).parse_program()
         self.assertIsInstance(program.statements[0], ThrowStatement)
 
     def test_parse_try_catch_statement(self):
-        from compiler.ast.nodes import TryCatchStatement
+        from swarna.compiler.ast.nodes import TryCatchStatement
         program = Parser(Lexer('try { throw "oops" } catch e { print(e) }')).parse_program()
         stmt = program.statements[0]
         self.assertIsInstance(stmt, TryCatchStatement)
         self.assertEqual(stmt.catch_name.name, "e")
 
     def test_parse_selective_import(self):
-        from compiler.ast.nodes import ImportStatement
+        from swarna.compiler.ast.nodes import ImportStatement
         program = Parser(Lexer("from math import square, Point")).parse_program()
         self.assertEqual(
             program,
@@ -854,7 +854,7 @@ class TestParser(unittest.TestCase):
         )
 
     def test_parse_wildcard_import(self):
-        from compiler.ast.nodes import ImportStatement
+        from swarna.compiler.ast.nodes import ImportStatement
         program = Parser(Lexer("from math import *")).parse_program()
         self.assertEqual(
             program,
@@ -866,7 +866,7 @@ class TestParser(unittest.TestCase):
         )
 
     def test_parse_import_before_other_statements(self):
-        from compiler.ast.nodes import ImportStatement
+        from swarna.compiler.ast.nodes import ImportStatement
         program = Parser(Lexer("from math import square\nlet x = square(2)")).parse_program()
         self.assertIsInstance(program.statements[0], ImportStatement)
         self.assertIsInstance(program.statements[1], LetStatement)
@@ -901,7 +901,7 @@ class TestParser(unittest.TestCase):
             parser.parse_program()
 
     def test_parser_seeds_struct_names(self):
-        from compiler.ast.nodes import StructConstruction
+        from swarna.compiler.ast.nodes import StructConstruction
         program = Parser(
             Lexer("let p = Point { x: 1 }"), struct_names={"Point"}
         ).parse_program()
@@ -911,7 +911,7 @@ class TestParser(unittest.TestCase):
         self.assertEqual(stmt.value.name.name, "Point")
 
     def test_parser_seeds_enum_names(self):
-        from compiler.ast.nodes import VariantConstruction
+        from swarna.compiler.ast.nodes import VariantConstruction
         program = Parser(
             Lexer("let s = Status.Ready"), enum_names={"Status"}
         ).parse_program()

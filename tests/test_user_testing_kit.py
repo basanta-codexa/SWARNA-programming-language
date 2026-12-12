@@ -4,15 +4,15 @@ import os
 import unittest
 from pathlib import Path
 
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import SwarnaRuntimeError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.csv import read_csv_data
-from runtime.interpreter import Interpreter
-from runtime.values import format_value
-from runtime.vm import VM
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import SwarnaRuntimeError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.csv import read_csv_data
+from swarna.runtime.interpreter import Interpreter
+from swarna.compiler.values import format_value
+from swarna.runtime.vm import VM
 
 
 KIT = Path(__file__).resolve().parent.parent / "docs" / "user-testing"

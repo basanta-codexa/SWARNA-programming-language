@@ -3,10 +3,10 @@ import unittest
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from compiler.ast import nodes as ast
-from compiler.diagnostics import SourceSpan
-from compiler.hir.lower import lower_expression, lower_program, lower_statement
-from compiler.hir.nodes import (
+from swarna.compiler.ast import nodes as ast
+from swarna.compiler.diagnostics import SourceSpan
+from swarna.compiler.hir.lower import lower_expression, lower_program, lower_statement
+from swarna.compiler.hir.nodes import (
     HirAssign,
     HirBinary,
     HirBlock,
@@ -36,9 +36,9 @@ from compiler.hir.nodes import (
     HirWhile,
     unit_type,
 )
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
 from swarna.__main__ import run_source
 
 

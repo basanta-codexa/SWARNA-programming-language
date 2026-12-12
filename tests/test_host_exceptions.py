@@ -3,10 +3,10 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from compiler.diagnostics import SwarnaRuntimeError, SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from runtime.values import DEPTH_MARKER, format_value
+from swarna.compiler.diagnostics import SwarnaRuntimeError, SwarnaSyntaxError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.values import DEPTH_MARKER, format_value
 from swarna.__main__ import main
 
 

@@ -3,15 +3,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.builtins import BUILTIN_NAMES, SHARED_BUILTINS
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
-from runtime.values import format_value
+from swarna.compiler.builtins import BUILTIN_NAMES, SHARED_BUILTINS
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
+from swarna.compiler.values import format_value
 from tests.test_engine_parity_table import run_both_engines
 
 
@@ -46,7 +46,7 @@ def _run_vm(source: str) -> list[str]:
             checker.generic_call_targets,
         ).compile(program)
     )
-    from runtime.values import format_value
+    from swarna.compiler.values import format_value
 
     return [format_value(value) for value in vm.output]
 

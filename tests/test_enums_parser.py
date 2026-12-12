@@ -1,6 +1,6 @@
 import unittest
 
-from compiler.ast.nodes import (
+from swarna.compiler.ast.nodes import (
     EnumDeclaration,
     Identifier,
     LetStatement,
@@ -9,10 +9,10 @@ from compiler.ast.nodes import (
     VariantPattern,
     WildcardPattern,
 )
-from compiler.diagnostics import SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
-from compiler.lexer.tokens import TokenType
-from compiler.parser.parser import Parser
+from swarna.compiler.diagnostics import SwarnaSyntaxError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.lexer.tokens import TokenType
+from swarna.compiler.parser.parser import Parser
 
 
 def parse(source: str):

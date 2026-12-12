@@ -1,8 +1,8 @@
 import unittest
 
-from compiler.ast.nodes import TypeAnnotation
-from compiler.semantic.checker import Type, type_of_value
-from runtime.values import FunctionValue, format_value, value_type_name
+from swarna.compiler.ast.nodes import TypeAnnotation
+from swarna.compiler.semantic.checker import Type, type_of_value
+from swarna.compiler.values import FunctionValue, format_value, value_type_name
 from swarna.__main__ import run_source, run_vm_source
 
 

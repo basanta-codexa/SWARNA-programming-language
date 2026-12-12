@@ -1,9 +1,9 @@
 import unittest
 
-from compiler.diagnostics import DiagnosticCode, SwarnaSemanticError, SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker, Type, type_from_annotation
+from swarna.compiler.diagnostics import DiagnosticCode, SwarnaSemanticError, SwarnaSyntaxError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker, Type, type_from_annotation
 
 
 def checked(source: str):
@@ -132,7 +132,7 @@ class TestFunctionValueChecking(unittest.TestCase):
 
     def test_function_type_converts_to_and_from_annotation(self):
         function_type = Type.function_of(Type.INT, Type.STRING)
-        from compiler.semantic.checker import annotation_for_type
+        from swarna.compiler.semantic.checker import annotation_for_type
 
         annotation = annotation_for_type(function_type)
         self.assertEqual(annotation.name, "Function")

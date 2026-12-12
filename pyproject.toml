@@ -23,7 +23,7 @@ build = ["pyinstaller>=6.10"]
 version = {attr = "swarna.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["swarna*", "swarna_lsp*", "compiler*", "runtime*"]
+include = ["swarna*", "swarna_lsp*"]
 
 [dependency-groups]
 dev = ["coverage>=7"]

@@ -1,9 +1,9 @@
 import unittest
 from dataclasses import FrozenInstanceError
 
-from compiler.ast.nodes import TypeAnnotation
-from compiler.diagnostics import SourceSpan
-from compiler.hir.nodes import (
+from swarna.compiler.ast.nodes import TypeAnnotation
+from swarna.compiler.diagnostics import SourceSpan
+from swarna.compiler.hir.nodes import (
     HirAssign,
     HirBinary,
     HirBlock,

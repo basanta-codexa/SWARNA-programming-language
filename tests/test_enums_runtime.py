@@ -1,7 +1,7 @@
 import unittest
 
-from compiler.diagnostics import DiagnosticCode, SwarnaTypeError
-from runtime.values import EnumValue, format_value, require_enum, value_type_name
+from swarna.compiler.diagnostics import DiagnosticCode, SwarnaTypeError
+from swarna.compiler.values import EnumValue, format_value, require_enum, value_type_name
 from swarna.__main__ import run_source, run_vm_source
 
 

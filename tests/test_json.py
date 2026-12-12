@@ -1,11 +1,11 @@
 import unittest
 
-from compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
+from swarna.compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
 from tests.test_engine_parity_table import run_both_engines
 
 
@@ -26,7 +26,7 @@ def _run(source: str, engine):
             program, checker.expression_types, checker.generic_instantiations
         )
         return
-    from compiler.codegen.compiler import Compiler
+    from swarna.compiler.codegen.compiler import Compiler
 
     VM().run(
         Compiler(

@@ -1,9 +1,9 @@
 import unittest
 
-from compiler.bytecode.instructions import Op
-from compiler.codegen.compiler import Compiler
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
+from swarna.compiler.bytecode.instructions import Op
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
 
 
 def compile_source(source: str):

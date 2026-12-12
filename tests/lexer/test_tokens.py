@@ -1,6 +1,6 @@
 import unittest
 
-from compiler.lexer.tokens import Token, TokenType
+from swarna.compiler.lexer.tokens import Token, TokenType
 
 
 class TestTokens(unittest.TestCase):

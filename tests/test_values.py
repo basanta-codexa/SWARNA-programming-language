@@ -1,6 +1,6 @@
 import unittest
 
-from runtime.values import format_literal, format_value, value_type_name
+from swarna.compiler.values import format_literal, format_value, value_type_name
 
 
 class TestValueFormatting(unittest.TestCase):

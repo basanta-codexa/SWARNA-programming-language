@@ -2,7 +2,9 @@
 
 **Date:** 2026-11-27  
 **Commit:** `7966d50` (`remove duplicate test classes`)  
-**Status:** verified snapshot; describes the repository as it exists today, not the target blueprint.
+**Status:** verified historical snapshot at the commit above. Paths and package
+names describe that snapshot. ADR 0017 later moved `compiler/` and `runtime/`
+under `swarna/`; use the current source tree for present-day layout.
 
 This document is the first deliverable of Task 1 in
 `SWARNA_1.0_Production_Engineering_Blueprint.md`. It records verified facts

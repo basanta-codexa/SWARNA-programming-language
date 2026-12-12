@@ -1,8 +1,8 @@
 import unittest
 
-from compiler.diagnostics import SwarnaSyntaxError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
+from swarna.compiler.diagnostics import SwarnaSyntaxError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
 
 
 def parse(source: str) -> None:

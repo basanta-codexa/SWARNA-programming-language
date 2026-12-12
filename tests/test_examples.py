@@ -2,14 +2,14 @@ import os
 import unittest
 from pathlib import Path
 
-from compiler.codegen.compiler import Compiler
-from compiler.lexer.lexer import Lexer
-from compiler.modules.resolver import resolve_source
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.values import format_value
-from runtime.vm import VM
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.modules.resolver import resolve_source
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.compiler.values import format_value
+from swarna.runtime.vm import VM
 from swarna.__main__ import run_source
 
 

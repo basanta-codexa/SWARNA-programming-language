@@ -1,7 +1,7 @@
 import unittest
 
-from compiler.diagnostics import DiagnosticCode, SwarnaTypeError
-from runtime.values import (
+from swarna.compiler.diagnostics import DiagnosticCode, SwarnaTypeError
+from swarna.compiler.values import (
     UNIT,
     StructValue,
     format_literal,

@@ -301,7 +301,7 @@ Check coverage:
 
 ```bash
 python -m pip install coverage
-python -m coverage run --source=compiler,runtime,swarna,swarna_lsp -m unittest discover -s tests
+python -m coverage run --source=swarna,swarna_lsp -m unittest discover -s tests
 python -m coverage report --fail-under=90
 ```
 
@@ -315,10 +315,10 @@ CI runs the suite on Python 3.10 through 3.14 across Linux, macOS, and Windows.
 
 ## Project structure
 
-- `compiler/` - lexer, parser, AST, semantic checker, bytecode, and code
-  generation
-- `runtime/` - tree-walking interpreter and bytecode VM
-- `swarna/` - command-line interface and REPL
+- `swarna/compiler/` - lexer, parser, AST, semantic checker, value model,
+  bytecode, and code generation
+- `swarna/runtime/` - tree-walking interpreter and bytecode VM
+- `swarna/` - command-line interface, REPL, and playground bridge
 - `swarna_lsp/` - language server
 - `editors/` - editor integrations
 - `tests/` - test suite

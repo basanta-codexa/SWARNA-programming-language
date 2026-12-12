@@ -2,10 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.diagnostics import SwarnaSyntaxError
-from compiler.formatter import format_source
-from compiler.lexer.lexer import Lexer
-from compiler.lexer.tokens import TokenType
+from swarna.compiler.diagnostics import SwarnaSyntaxError
+from swarna.compiler.formatter import format_source
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.lexer.tokens import TokenType
 
 ROOT = Path(__file__).resolve().parents[1]
 

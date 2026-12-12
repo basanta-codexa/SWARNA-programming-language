@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
 
 from swarna import __version__
 
-PACKAGES = ("compiler", "runtime", "swarna")
+PACKAGES = ("swarna",)
 DESTINATION = ROOT / "playground" / "swarna_sources.json"
 
 

@@ -2,18 +2,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import (
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import (
     DiagnosticCode,
     DiagnosticError,
     SwarnaSemanticError,
     render_diagnostic,
 )
-from compiler.modules.resolver import resolve_source
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.values import format_value
-from runtime.vm import VM
+from swarna.compiler.modules.resolver import resolve_source
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.compiler.values import format_value
+from swarna.runtime.vm import VM
 
 
 class ModuleTestCase(unittest.TestCase):
@@ -190,7 +190,7 @@ print(square(4), answer)
         self.write("math.sw", "pub fn one() -> Int { 1 }")
         self.write("main.sw", "from math import one\nprint(one())")
         resolved = self.resolve()
-        from compiler.ast.nodes import ImportStatement
+        from swarna.compiler.ast.nodes import ImportStatement
 
         self.assertFalse(
             any(

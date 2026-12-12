@@ -2,7 +2,7 @@ import io
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-from runtime.values import format_literal, format_value
+from swarna.compiler.values import format_literal, format_value
 from swarna.__main__ import main
 
 

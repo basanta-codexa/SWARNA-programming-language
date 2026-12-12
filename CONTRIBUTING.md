@@ -36,7 +36,7 @@ CI runs the same test suite on supported Python versions for pushes and pull req
 ## Making changes
 
 - Keep changes **small and focused**. Prefer one logical change per commit (feature/fix + its tests + relevant docs).
-- Follow the existing code style and project structure (`compiler/`, `runtime/`, `swarna/`, `tests/`, `docs/`).
+- Follow the existing code style and project structure (`swarna/compiler/`, `swarna/runtime/`, `swarna/`, `tests/`, `docs/`).
 - Add or update tests for any behavior change. Documented features should have tests.
 - If you change language behavior or diagnostics, update `README.md` and/or `docs/DESIGN_PRINCIPLES.md` / `docs/POSITIONING.md` as appropriate.
 - Keep diagnostics helpful: include a clear message, source location/span where possible, and a hint when applicable.

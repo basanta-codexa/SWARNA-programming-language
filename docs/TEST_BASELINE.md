@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-12
 
-**Status:** verified snapshot at release `0.9.0` (`3813115`).
+**Status:** verified at release `0.9.0` (`3813115`) and re-verified after the
+ADR 0017 package migration.
 
 **Purpose:** record the test surface, exact commands, pass counts, coverage, and
 gaps for the current release. Update this file whenever the test runner,
@@ -36,7 +37,7 @@ python -m unittest tests.test_cli -v
 Coverage uses the same source roots as CI:
 
 ```bash
-python -m coverage run --source=compiler,runtime,swarna,swarna_lsp \
+python -m coverage run --source=swarna,swarna_lsp \
     -m unittest discover -s tests
 python -m coverage report --fail-under=90
 ```
@@ -209,8 +210,8 @@ final environments across both engines.
 
 ### 4.5 Measured statement coverage
 
-Measured locally with `coverage.py` on Python 3.14 at `0.9.0`, using the CI
-source roots `compiler,runtime,swarna,swarna_lsp`:
+Measured locally with `coverage.py` on Python 3.14 after the ADR 0017 package
+migration, using the CI source roots `swarna,swarna_lsp`:
 
 ```text
 TOTAL   8222 statements   574 missed   93%
@@ -222,12 +223,12 @@ are:
 
 | Module | Cover | Main uncovered area |
 |---|---:|---|
-| `runtime/files.py` | 77% | error paths for missing or unreadable files |
-| `runtime/json_support.py` | 82% | conversion failure branches |
+| `swarna/runtime/files.py` | 77% | error paths for missing or unreadable files |
+| `swarna/runtime/json_support.py` | 82% | conversion failure branches |
 | `swarna/__main__.py` | 85% | interactive REPL branches |
 | `swarna_lsp/server.py` | 86% | protocol edge cases |
-| `runtime/vm.py` | 89% | rare instruction handlers |
-| `runtime/builtins.py` | 89% | argument-error paths |
+| `swarna/runtime/vm.py` | 89% | rare instruction handlers |
+| `swarna/runtime/builtins.py` | 89% | argument-error paths |
 
 CI enforces a 90% floor. The historical 85% core target is already exceeded.
 

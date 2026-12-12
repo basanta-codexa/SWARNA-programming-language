@@ -3,13 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.bytecode.instructions import Instruction, Op
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
+from swarna.compiler.bytecode.instructions import Instruction, Op
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
 
 
 def run_vm(source: str) -> dict[str, object]:
@@ -1025,7 +1025,7 @@ class TestVMCsv(unittest.TestCase):
         vm = VM()
         env = vm.run(Compiler().compile(program))
         self.assertEqual(vm.output, [5])
-        from runtime.values import UNIT
+        from swarna.compiler.values import UNIT
         self.assertIs(env["r"], UNIT)
 
     def test_vm_try_catch_handles_throw(self):

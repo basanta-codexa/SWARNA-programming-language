@@ -1,13 +1,13 @@
 import unittest
 
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
-from runtime.values import format_value
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
+from swarna.compiler.values import format_value
 
 
 def _parse(source: str):

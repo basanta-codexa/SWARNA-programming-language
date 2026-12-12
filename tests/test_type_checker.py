@@ -1,9 +1,9 @@
 import unittest
 
-from compiler.diagnostics import SourceSpan, SwarnaSemanticError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_of_value
+from swarna.compiler.diagnostics import SourceSpan, SwarnaSemanticError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_of_value
 
 
 def check(

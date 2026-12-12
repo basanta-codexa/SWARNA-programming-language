@@ -2,14 +2,14 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from compiler.ast.nodes import IntegerLiteral, PrintStatement, StringLiteral
-from compiler.codegen.compiler import Compiler
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
-from runtime.values import format_value
+from swarna.compiler.ast.nodes import IntegerLiteral, PrintStatement, StringLiteral
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
+from swarna.compiler.values import format_value
 from swarna.__main__ import main
 
 

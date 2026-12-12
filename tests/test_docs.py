@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-from compiler.diagnostics import DiagnosticCode
+from swarna.compiler.diagnostics import DiagnosticCode
 
 
 ROOT = Path(__file__).resolve().parents[1]

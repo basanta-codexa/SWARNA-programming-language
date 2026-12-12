@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from compiler.diagnostics import DiagnosticError, render_diagnostic
+from swarna.compiler.diagnostics import DiagnosticError, render_diagnostic
 from swarna.__main__ import run_source, run_vm_source
 
 

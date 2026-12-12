@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, render_diagnostic
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from runtime.interpreter import Interpreter
+from swarna.compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, render_diagnostic
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.runtime.interpreter import Interpreter
 
 
 def run(source: str) -> dict[str, object]:
@@ -852,7 +852,7 @@ class TestInterpreterCsv(unittest.TestCase):
         interpreter = Interpreter()
         env = interpreter.eval(program)
         self.assertEqual(interpreter.output, [5])
-        from runtime.values import UNIT
+        from swarna.compiler.values import UNIT
         self.assertIs(env["r"], UNIT)
 
     def test_try_catch_handles_throw(self):

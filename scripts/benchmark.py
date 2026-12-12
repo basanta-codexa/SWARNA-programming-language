@@ -25,11 +25,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from compiler.codegen.compiler import Compiler
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
 
 
 PROGRAMS = {

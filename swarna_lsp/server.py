@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import unquote, urlparse
 
-from compiler.ast.nodes import (
+from swarna.compiler.ast.nodes import (
     EnumDeclaration,
     FunctionDeclaration,
     ImplDeclaration,
@@ -38,19 +38,19 @@ from compiler.ast.nodes import (
     StructDeclaration,
     TypeAnnotation,
 )
-from compiler.builtins import SHARED_BUILTINS
-from compiler.diagnostics import (
+from swarna.compiler.builtins import SHARED_BUILTINS
+from swarna.compiler.diagnostics import (
     DiagnosticCode,
     DiagnosticError,
     DiagnosticSeverity,
     SourceSpan,
 )
-from compiler.formatter import format_source
-from compiler.lexer.lexer import Lexer
-from compiler.linter import lint_source
-from compiler.modules.resolver import ResolvedProgram, resolve_source, scan_source
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
+from swarna.compiler.formatter import format_source
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.linter import lint_source
+from swarna.compiler.modules.resolver import ResolvedProgram, resolve_source, scan_source
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import BUILTIN_NAMES, TypeChecker
 from swarna import __version__
 
 JSONRPC_VERSION = "2.0"

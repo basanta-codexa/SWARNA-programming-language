@@ -8,9 +8,9 @@ streams raise diagnostics rather than crashing the parser.
 import random
 import unittest
 
-from compiler.diagnostics import DiagnosticError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
+from swarna.compiler.diagnostics import DiagnosticError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
 from tests.test_engine_parity_table import run_both_engines
 
 

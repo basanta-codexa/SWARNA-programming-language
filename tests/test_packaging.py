@@ -58,7 +58,7 @@ class TestPackaging(unittest.TestCase):
 
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("python -m pip install coverage", ci)
-        self.assertIn("--source=compiler,runtime,swarna", ci)
+        self.assertIn("--source=swarna,swarna_lsp", ci)
         self.assertIn("--fail-under=90", ci)
 
     def test_standalone_build_files_exist(self):

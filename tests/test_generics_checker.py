@@ -1,9 +1,9 @@
 import unittest
 
-from compiler.diagnostics import DiagnosticCode, SwarnaSemanticError
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
+from swarna.compiler.diagnostics import DiagnosticCode, SwarnaSemanticError
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
 
 
 def checked(source: str) -> TypeChecker:

@@ -2,19 +2,19 @@ import argparse
 import sys
 from pathlib import Path
 
-from compiler.bytecode.program import CompiledProgram, FunctionInfo
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import (
+from swarna.compiler.bytecode.program import CompiledProgram, FunctionInfo
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import (
     DiagnosticError,
     SwarnaSemanticErrorGroup,
     render_diagnostic,
 )
-from compiler.lexer.lexer import Lexer
-from compiler.modules.resolver import reject_imports, resolve_source
-from compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_from_annotation, type_of_value
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
-from runtime.values import format_value
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.modules.resolver import reject_imports, resolve_source
+from swarna.compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_from_annotation, type_of_value
+from swarna.compiler.values import format_value
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
 from swarna import __version__
 
 
@@ -283,7 +283,7 @@ def run_vm_source(
 
 
 def _format_command(arguments: list[str]) -> int:
-    from compiler.formatter import format_source
+    from swarna.compiler.formatter import format_source
 
     parser = argparse.ArgumentParser(
         prog="swarna fmt",
@@ -345,7 +345,7 @@ def _format_command(arguments: list[str]) -> int:
 
 
 def _lint_command(arguments: list[str]) -> int:
-    from compiler.linter import lint_source
+    from swarna.compiler.linter import lint_source
 
     parser = argparse.ArgumentParser(
         prog="swarna lint",

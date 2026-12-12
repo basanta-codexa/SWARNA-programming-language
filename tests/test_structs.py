@@ -1,6 +1,6 @@
 import unittest
 
-from compiler.ast.nodes import (
+from swarna.compiler.ast.nodes import (
     FieldAccess,
     FieldAssignment,
     Identifier,
@@ -10,16 +10,16 @@ from compiler.ast.nodes import (
     StructConstruction,
     StructDeclaration,
 )
-from compiler.diagnostics import (
+from swarna.compiler.diagnostics import (
     DiagnosticCode,
     SwarnaSemanticError,
     SwarnaSyntaxError,
 )
-from compiler.semantic.checker import TypeChecker
+from swarna.compiler.semantic.checker import TypeChecker
 from swarna.__main__ import run_source, run_vm_source
-from compiler.lexer.lexer import Lexer
-from compiler.lexer.tokens import TokenType
-from compiler.parser.parser import Parser
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.lexer.tokens import TokenType
+from swarna.compiler.parser.parser import Parser
 
 
 def parse(source: str):

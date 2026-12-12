@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from compiler.diagnostics import SwarnaSemanticError
-from runtime.interpreter import Interpreter
+from swarna.compiler.diagnostics import SwarnaSemanticError
+from swarna.runtime.interpreter import Interpreter
 from swarna.__main__ import emit_bytecode_source, lex_source, main, parse_source, run_source
 
 

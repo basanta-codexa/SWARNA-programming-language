@@ -1,7 +1,7 @@
 import unittest
 
-from compiler.codegen.compiler import Compiler
-from compiler.diagnostics import (
+from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.diagnostics import (
     DiagnosticCode,
     DiagnosticError,
     DiagnosticLabel,
@@ -15,11 +15,11 @@ from compiler.diagnostics import (
     SwarnaZeroDivisionError,
     render_diagnostic,
 )
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
-from compiler.semantic.checker import TypeChecker
-from runtime.interpreter import Interpreter
-from runtime.vm import VM
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
+from swarna.compiler.semantic.checker import TypeChecker
+from swarna.runtime.interpreter import Interpreter
+from swarna.runtime.vm import VM
 
 
 class TestSourceSpan(unittest.TestCase):

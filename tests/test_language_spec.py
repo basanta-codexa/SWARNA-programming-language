@@ -4,8 +4,8 @@ import re
 import unittest
 from pathlib import Path
 
-from compiler.lexer.lexer import Lexer
-from compiler.parser.parser import Parser
+from swarna.compiler.lexer.lexer import Lexer
+from swarna.compiler.parser.parser import Parser
 
 
 ROOT = Path(__file__).resolve().parent.parent

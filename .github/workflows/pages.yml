@@ -6,8 +6,6 @@ on:
     paths:
       - "playground/**"
       - "scripts/build_playground.py"
-      - "compiler/**"
-      - "runtime/**"
       - "swarna/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

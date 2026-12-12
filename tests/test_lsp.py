@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler.diagnostics import SourceSpan
+from swarna.compiler.diagnostics import SourceSpan
 from swarna_lsp.server import (
     LanguageServer,
     encode_message,

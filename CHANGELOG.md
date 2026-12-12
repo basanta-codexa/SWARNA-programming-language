@@ -7,6 +7,13 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Changed
+- The compiler and runtime are now namespaced as `swarna.compiler` and
+  `swarna.runtime`. Wheel and source installs no longer provide top-level
+  `compiler` or `runtime` modules. This is an import-layout change; language
+  behavior, diagnostics, the CLI, bytecode, and release artifacts are
+  unchanged. See ADR 0017.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added
