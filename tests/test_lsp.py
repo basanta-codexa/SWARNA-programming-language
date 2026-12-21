@@ -6,7 +6,13 @@ from pathlib import Path
 
 from swarna.compiler.diagnostics import SourceSpan
 from swarna_lsp.server import (
+    INVALID_PARAMS,
+    INVALID_REQUEST,
     LanguageServer,
+    LSPProtocolError,
+    MAX_HEADER_BYTES,
+    MAX_MESSAGE_BYTES,
+    PARSE_ERROR,
     encode_message,
     read_message,
     _range_for_span,
@@ -15,6 +21,17 @@ from swarna_lsp.server import (
 
 
 URI = "file:///program.sw"
+
+
+def frame(body, length=None):
+    """Frame a raw body, optionally overriding the declared length."""
+
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    declared = len(body) if length is None else length
+    return (
+        f"Content-Length: {declared}\r\n\r\n".encode("ascii") + body
+    )
 
 
 def initialize(message_id=1):
@@ -95,10 +112,11 @@ def exit_notification():
     return {"jsonrpc": "2.0", "method": "exit", "params": None}
 
 
-def exchange(messages):
-    payload = b"".join(encode_message(message) for message in messages)
+def exchange_payload(payload, server=None):
+    """Run a raw byte payload through the server and decode its replies."""
+
     output = io.BytesIO()
-    status = LanguageServer().run(io.BytesIO(payload), output)
+    status = (server or LanguageServer()).run(io.BytesIO(payload), output)
     output.seek(0)
     replies = []
     while True:
@@ -107,6 +125,12 @@ def exchange(messages):
             break
         replies.append(message)
     return status, replies
+
+
+def exchange(messages):
+    return exchange_payload(
+        b"".join(encode_message(message) for message in messages)
+    )
 
 
 def diagnostics_from(replies):
@@ -151,6 +175,174 @@ class TestFraming(unittest.TestCase):
         encoded = encode_message(message)
         header, _, body = encoded.partition(b"\r\n\r\n")
         self.assertEqual(int(header.split(b":")[1]), len(body))
+
+    def test_extra_headers_are_ignored(self):
+        payload = (
+            b"Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n"
+            + encode_message({"id": 1})
+        )
+        self.assertEqual(read_message(io.BytesIO(payload)), {"id": 1})
+
+    def test_header_at_the_limit_is_accepted(self):
+        body = b'{"id": 1}'
+        header = f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
+        self.assertEqual(
+            read_message(
+                io.BytesIO(header + body), max_header_bytes=len(header)
+            ),
+            {"id": 1},
+        )
+
+    def test_negative_content_length_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "negative"):
+            read_message(io.BytesIO(b"Content-Length: -1\r\n\r\n"))
+
+    def test_invalid_content_length_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "Invalid Content-Length"):
+            read_message(io.BytesIO(b"Content-Length: twelve\r\n\r\n"))
+
+    def test_missing_content_length_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "Missing Content-Length"):
+            read_message(
+                io.BytesIO(b"Content-Type: application/vscode-jsonrpc\r\n\r\n")
+            )
+
+    def test_malformed_header_line_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "Malformed header"):
+            read_message(io.BytesIO(b"Content-Length 5\r\n\r\n"))
+
+    def test_end_of_input_mid_header_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "message header"):
+            read_message(io.BytesIO(b"Content-Length: 5"))
+
+    def test_oversized_header_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "maximum header size"):
+            read_message(
+                io.BytesIO(b"X-Fill: " + b"a" * 100),
+                max_header_bytes=32,
+            )
+
+    def test_oversized_message_is_rejected_before_the_body_is_read(self):
+        stream = io.BytesIO(b"Content-Length: 1000\r\n\r\n")
+        with self.assertRaisesRegex(LSPProtocolError, "maximum message size"):
+            read_message(stream, max_message_bytes=100)
+        self.assertEqual(stream.read(), b"")
+
+    def test_default_limits_are_finite(self):
+        self.assertGreater(MAX_HEADER_BYTES, 0)
+        self.assertGreater(MAX_MESSAGE_BYTES, 0)
+        server = LanguageServer()
+        self.assertEqual(server.max_header_bytes, MAX_HEADER_BYTES)
+        self.assertEqual(server.max_message_bytes, MAX_MESSAGE_BYTES)
+
+    def test_default_message_limit_rejects_a_larger_body(self):
+        header = (
+            f"Content-Length: {MAX_MESSAGE_BYTES + 1}\r\n\r\n".encode("ascii")
+        )
+        with self.assertRaisesRegex(LSPProtocolError, "maximum message size"):
+            read_message(io.BytesIO(header))
+
+    def test_truncated_body_is_rejected(self):
+        with self.assertRaisesRegex(LSPProtocolError, "message body"):
+            read_message(io.BytesIO(frame(b"{", length=10)))
+
+    def test_invalid_json_body_is_recoverable(self):
+        with self.assertRaises(LSPProtocolError) as raised:
+            read_message(io.BytesIO(frame("{not json")))
+        self.assertTrue(raised.exception.recoverable)
+        self.assertEqual(raised.exception.code, PARSE_ERROR)
+
+    def test_invalid_utf8_body_is_recoverable(self):
+        with self.assertRaisesRegex(
+            LSPProtocolError, "UTF-8"
+        ) as raised:
+            read_message(io.BytesIO(frame(b"\xff\xfe")))
+        self.assertTrue(raised.exception.recoverable)
+
+    def test_non_object_json_body_is_an_invalid_request(self):
+        with self.assertRaises(LSPProtocolError) as raised:
+            read_message(io.BytesIO(frame("[1, 2]")))
+        self.assertEqual(raised.exception.code, INVALID_REQUEST)
+        self.assertTrue(raised.exception.recoverable)
+
+    def test_zero_length_body_is_a_parse_error(self):
+        with self.assertRaises(LSPProtocolError) as raised:
+            read_message(io.BytesIO(b"Content-Length: 0\r\n\r\n"))
+        self.assertTrue(raised.exception.recoverable)
+
+
+class TestProtocolErrors(unittest.TestCase):
+    def test_invalid_json_frame_reports_parse_error_and_continues(self):
+        payload = (
+            frame("{not json")
+            + encode_message(initialize())
+            + encode_message(shutdown())
+            + encode_message(exit_notification())
+        )
+        status, replies = exchange_payload(payload)
+        self.assertEqual(status, 0)
+        errors = [reply for reply in replies if "error" in reply]
+        self.assertEqual(len(errors), 1)
+        self.assertIsNone(errors[0]["id"])
+        self.assertEqual(errors[0]["error"]["code"], PARSE_ERROR)
+        self.assertIn("JSON", errors[0]["error"]["message"])
+        self.assertEqual(
+            reply_with_id(replies, 1)["result"]["serverInfo"]["name"],
+            "swarna-lsp",
+        )
+        self.assertIsNone(reply_with_id(replies, 99)["result"])
+
+    def test_non_object_frame_reports_invalid_request_and_continues(self):
+        payload = (
+            frame("[]")
+            + encode_message(initialize())
+            + encode_message(shutdown())
+            + encode_message(exit_notification())
+        )
+        status, replies = exchange_payload(payload)
+        self.assertEqual(status, 0)
+        errors = [reply for reply in replies if "error" in reply]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["error"]["code"], INVALID_REQUEST)
+
+    def test_negative_length_is_reported_and_stops_the_server(self):
+        status, replies = exchange_payload(b"Content-Length: -5\r\n\r\n")
+        self.assertEqual(status, 1)
+        self.assertEqual(len(replies), 1)
+        self.assertIsNone(replies[0]["id"])
+        self.assertEqual(replies[0]["error"]["code"], PARSE_ERROR)
+        self.assertIn("negative", replies[0]["error"]["message"])
+
+    def test_oversized_message_is_reported(self):
+        status, replies = exchange_payload(
+            frame(b"x" * 100), LanguageServer(max_message_bytes=32)
+        )
+        self.assertEqual(status, 1)
+        self.assertEqual(len(replies), 1)
+        self.assertIn(
+            "maximum message size", replies[0]["error"]["message"]
+        )
+
+    def test_oversized_header_is_reported(self):
+        status, replies = exchange_payload(
+            b"X-Fill: " + b"a" * 100, LanguageServer(max_header_bytes=32)
+        )
+        self.assertEqual(status, 1)
+        self.assertEqual(len(replies), 1)
+        self.assertIn(
+            "maximum header size", replies[0]["error"]["message"]
+        )
+
+    def test_truncated_body_is_reported(self):
+        status, replies = exchange_payload(frame(b"{", length=10))
+        self.assertEqual(status, 1)
+        self.assertEqual(len(replies), 1)
+        self.assertIn("message body", replies[0]["error"]["message"])
+
+    def test_clean_end_of_input_sends_no_error_reply(self):
+        status, replies = exchange_payload(b"")
+        self.assertEqual(status, 1)
+        self.assertEqual(replies, [])
 
 
 class TestFormatting(unittest.TestCase):
@@ -316,6 +508,35 @@ class TestLifecycle(unittest.TestCase):
         )
         self.assertEqual(status, 0)
         self.assertEqual(len(replies), 2)
+
+    def test_non_string_method_returns_invalid_request(self):
+        status, replies = exchange(
+            [
+                {"jsonrpc": "2.0", "id": 7, "method": 42, "params": {}},
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(status, 0)
+        error = reply_with_id(replies, 7)
+        self.assertEqual(error["error"]["code"], INVALID_REQUEST)
+
+    def test_non_object_params_return_invalid_params(self):
+        status, replies = exchange(
+            [
+                {
+                    "jsonrpc": "2.0",
+                    "id": 8,
+                    "method": "textDocument/hover",
+                    "params": [],
+                },
+                shutdown(),
+                exit_notification(),
+            ]
+        )
+        self.assertEqual(status, 0)
+        error = reply_with_id(replies, 8)
+        self.assertEqual(error["error"]["code"], INVALID_PARAMS)
 
 
 class TestDiagnostics(unittest.TestCase):

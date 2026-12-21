@@ -32,6 +32,23 @@ change. SWARNA files are small, and this keeps the server simple and correct.
 Positions use UTF-16 code units, as LSP requires, so diagnostics stay aligned
 when strings contain emoji or other non-BMP characters.
 
+### Protocol limits
+
+Framing is bounded so a broken or hostile client cannot make the server
+allocate without limit:
+
+| Limit | Default | When exceeded |
+| --- | --- | --- |
+| Header section | 8 KiB (`MAX_HEADER_BYTES`) | Reported as a JSON-RPC parse error, then the server stops. |
+| Message body | 16 MiB (`MAX_MESSAGE_BYTES`) | Reported before the body is read, then the server stops. |
+
+`Content-Length` must be a non-negative decimal integer. A missing, invalid,
+or negative length, a malformed header line, an oversized frame, or a
+truncated body is answered with a JSON-RPC error carrying `id: null` and stops
+the server, instead of being treated as end of input. A frame whose body is
+invalid UTF-8, invalid JSON, or not a JSON object is answered with an error and
+the server keeps serving the next frame.
+
 ### Diagnostic mapping
 
 | LSP field | Value |

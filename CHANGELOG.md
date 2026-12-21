@@ -33,6 +33,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   recreates the worker, so a stuck program cannot freeze the page.
 
 ### Fixed
+- The language server now bounds LSP framing. Header sections are capped at
+  8 KiB and message bodies at 16 MiB, `Content-Length` must be a non-negative
+  decimal integer, and malformed, oversized, or truncated frames are answered
+  with a JSON-RPC error instead of being treated as end of input. Invalid
+  UTF-8, invalid JSON, and non-object message bodies are reported while the
+  server keeps serving.
 - `range()` now has a configurable maximum range size (default 1,000,000
   elements), set with `--max-range-size` or `SWARNA_MAX_RANGE_SIZE`. Oversized
   ranges are rejected before the list is allocated, in both engines.

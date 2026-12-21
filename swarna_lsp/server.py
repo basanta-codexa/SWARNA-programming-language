@@ -4,6 +4,10 @@ The server speaks JSON-RPC 2.0 over stdio using the framing LSP defines. It
 reuses the real parser and type checker, so the diagnostics shown in an editor
 are the same diagnostics the CLI reports.
 
+Framing is bounded: header sections and message bodies have maximum sizes, and
+malformed frames produce JSON-RPC errors instead of being mistaken for end of
+input.
+
 Supported requests and notifications:
 
 - ``initialize`` / ``initialized`` / ``shutdown`` / ``exit``
@@ -56,8 +60,36 @@ from swarna import __version__
 JSONRPC_VERSION = "2.0"
 
 # JSON-RPC error codes used by the server.
+PARSE_ERROR = -32700
+INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
+
+# Framing limits. LSP headers are a few short lines and messages are source
+# documents, so these are generous while still bounding what a broken or
+# hostile client can make the server allocate.
+MAX_HEADER_BYTES = 8 * 1024
+MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+
+
+class LSPProtocolError(Exception):
+    """A malformed, oversized, or incomplete LSP frame.
+
+    ``recoverable`` is true when the frame boundary is still known, so the
+    server can report the error as a JSON-RPC error and keep reading.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: int = PARSE_ERROR,
+        recoverable: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.recoverable = recoverable
+
 
 # LSP SymbolKind values.
 SYMBOL_MODULE = 3
@@ -126,36 +158,98 @@ def encode_message(payload: dict[str, Any]) -> bytes:
     return header + body
 
 
-def read_message(stream: BinaryIO) -> dict[str, Any] | None:
-    """Read one framed JSON-RPC message, or return None at end of input."""
+def read_message(
+    stream: BinaryIO,
+    *,
+    max_header_bytes: int = MAX_HEADER_BYTES,
+    max_message_bytes: int = MAX_MESSAGE_BYTES,
+) -> dict[str, Any] | None:
+    """Read one framed JSON-RPC message, or return None at end of input.
+
+    Raises :class:`LSPProtocolError` for a malformed, oversized, or
+    incomplete frame instead of treating it as end of input.
+    """
 
     headers: dict[bytes, bytes] = {}
+    header_bytes = 0
     while True:
-        line = stream.readline()
+        line = stream.readline(max_header_bytes - header_bytes + 1)
         if not line:
+            if header_bytes:
+                raise LSPProtocolError(
+                    "Unexpected end of input in the message header"
+                )
             return None
+        header_bytes += len(line)
+        if header_bytes > max_header_bytes:
+            raise LSPProtocolError(
+                "Message header exceeds the maximum header size of "
+                f"{max_header_bytes} bytes"
+            )
         if line in (b"\r\n", b"\n"):
             break
         name, separator, value = line.partition(b":")
         if not separator:
-            continue
+            text = line.rstrip().decode("utf-8", "replace")
+            raise LSPProtocolError(f"Malformed header line: {text!r}")
         headers[name.strip().lower()] = value.strip()
 
     raw_length = headers.get(b"content-length")
     if raw_length is None:
-        return None
+        raise LSPProtocolError("Missing Content-Length header")
+    text = raw_length.decode("ascii", "replace")
+    if text.startswith("-") and text[1:].isdigit():
+        raise LSPProtocolError(
+            f"Content-Length must not be negative, got {text}"
+        )
+    if not text.isdigit():
+        raise LSPProtocolError(f"Invalid Content-Length header: {text!r}")
     try:
-        length = int(raw_length)
+        length = int(text)
     except ValueError:
-        return None
-    body = stream.read(length)
-    if len(body) < length:
-        return None
+        raise LSPProtocolError(
+            f"Invalid Content-Length header: {text!r}"
+        ) from None
+    if length > max_message_bytes:
+        raise LSPProtocolError(
+            f"Message of {length} bytes exceeds the maximum message size of "
+            f"{max_message_bytes} bytes"
+        )
+
+    chunks: list[bytes] = []
+    remaining = length
+    while remaining > 0:
+        chunk = stream.read(remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    body = b"".join(chunks)
+    if remaining:
+        raise LSPProtocolError(
+            "Unexpected end of input in the message body "
+            f"({len(body)} of {length} bytes read)"
+        )
+
     try:
-        message = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    return message if isinstance(message, dict) else None
+        text_body = body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise LSPProtocolError(
+            "Message body is not valid UTF-8", recoverable=True
+        ) from None
+    try:
+        message = json.loads(text_body)
+    except json.JSONDecodeError:
+        raise LSPProtocolError(
+            "Message body is not valid JSON", recoverable=True
+        ) from None
+    if not isinstance(message, dict):
+        raise LSPProtocolError(
+            "Message body must be a JSON object",
+            code=INVALID_REQUEST,
+            recoverable=True,
+        )
+    return message
 
 
 def write_message(stream: BinaryIO, payload: dict[str, Any]) -> None:
@@ -301,6 +395,8 @@ class LanguageServer:
     documents: dict[str, Document] = field(default_factory=dict)
     running: bool = True
     shutdown_requested: bool = False
+    max_header_bytes: int = MAX_HEADER_BYTES
+    max_message_bytes: int = MAX_MESSAGE_BYTES
 
     # -- protocol plumbing -------------------------------------------------
 
@@ -309,11 +405,32 @@ class LanguageServer:
 
         method = message.get("method")
         message_id = message.get("id")
-        params = message.get("params") or {}
-
         if method is None:
             # A response from the client; this server sends no requests.
             return []
+        if not isinstance(method, str):
+            if message_id is None:
+                return []
+            return [
+                self._error(
+                    message_id,
+                    INVALID_REQUEST,
+                    "JSON-RPC method must be a string",
+                )
+            ]
+        params = message.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            if message_id is None:
+                return []
+            return [
+                self._error(
+                    message_id,
+                    INVALID_PARAMS,
+                    "JSON-RPC params must be an object",
+                )
+            ]
 
         if method == "initialize":
             return [self._response(message_id, self._initialize_result())]
@@ -404,7 +521,17 @@ class LanguageServer:
         """Serve until ``exit`` or end of input. Returns the process status."""
 
         while self.running:
-            message = read_message(reader)
+            try:
+                message = read_message(
+                    reader,
+                    max_header_bytes=self.max_header_bytes,
+                    max_message_bytes=self.max_message_bytes,
+                )
+            except LSPProtocolError as error:
+                write_message(writer, self._error(None, error.code, str(error)))
+                if error.recoverable:
+                    continue
+                return 1
             if message is None:
                 break
             for outgoing in self.handle(message):
