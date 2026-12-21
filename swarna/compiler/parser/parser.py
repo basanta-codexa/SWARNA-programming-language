@@ -65,6 +65,54 @@ def _nesting_depth(source: str) -> int:
     return deepest
 
 
+def _scan_declared_type_names(
+    source: str, source_name: str | None
+) -> tuple[set[str], set[str]]:
+    """Find local struct and enum names before parsing.
+
+    Construction syntax such as ``Point { x: 1 }`` is only recognized when the
+    type name is already known. Scanning the file once lets declarations appear
+    after the functions or bindings that construct them.
+    """
+
+    struct_names: set[str] = set()
+    enum_names: set[str] = set()
+    if "struct" not in source and "enum" not in source:
+        return struct_names, enum_names
+    scanner = Lexer(source, source_name)
+    previous = None
+    try:
+        while True:
+            token = scanner.next_token()
+            if previous is not None:
+                if (
+                    previous.type == TokenType.KEYWORD_STRUCT
+                    and token.type == TokenType.IDENTIFIER
+                ):
+                    struct_names.add(token.value)
+                elif (
+                    previous.type == TokenType.KEYWORD_ENUM
+                    and token.type == TokenType.IDENTIFIER
+                ):
+                    enum_names.add(token.value)
+            if token.type == TokenType.EOF:
+                break
+            previous = token
+    except SwarnaSyntaxError:
+        # The parser reports the syntax error with the usual source position.
+        pass
+    return struct_names, enum_names
+
+
+def _if_statement_has_final_else(statement: IfStatement) -> bool:
+    if statement.else_branch is None:
+        return False
+    statements = statement.else_branch.statements
+    if len(statements) == 1 and isinstance(statements[0], IfStatement):
+        return _if_statement_has_final_else(statements[0])
+    return True
+
+
 class Parser:
     def __init__(
         self,
@@ -77,6 +125,11 @@ class Parser:
         self.current = self.lexer.next_token()
         self.struct_names: set[str] = set(struct_names or ())
         self.enum_names: set[str] = set(enum_names or ()) | set(BUILTIN_ENUM_NAMES)
+        local_structs, local_enums = _scan_declared_type_names(
+            lexer.source, lexer.source_name
+        )
+        self.struct_names.update(local_structs)
+        self.enum_names.update(local_enums)
         self.max_nesting = (
             max_nesting
             if max_nesting is not None
@@ -399,6 +452,8 @@ class Parser:
             )
             if self.current.type == TokenType.COMMA:
                 self._advance()
+                if self.current.type == TokenType.RBRACKET:
+                    break
                 continue
             break
         self._expect(
@@ -421,6 +476,8 @@ class Parser:
                 arguments.append(self.parse_type_annotation())
                 if self.current.type == TokenType.COMMA:
                     self._advance()
+                    if self.current.type == TokenType.RBRACKET:
+                        break
                     continue
                 break
             self._expect(TokenType.RBRACKET, "Expected ']'", hint="")
@@ -791,11 +848,7 @@ class Parser:
                 if self.current.type == TokenType.COMMA:
                     self._advance()
                     if self.current.type == TokenType.RBRACKET:
-                        raise SwarnaSyntaxError(
-                            "Type argument list ends with a comma",
-                            self.current.span,
-                            hint="Remove the trailing comma.",
-                        )
+                        break
                     continue
                 break
             self._expect(
@@ -930,13 +983,18 @@ class Parser:
             hint="A block value is written as `{ ... value }`.",
         )
         statements: list[Statement] = []
+        returned_value: Expression | None = None
         while self.current.type == TokenType.SEMICOLON:
             self._advance()
 
         while True:
             if self.current.type == TokenType.RBRACE:
                 self._advance()  # '}'
-                value = UnitLiteral(span=lbrace_token.span)
+                value = (
+                    returned_value
+                    if returned_value is not None
+                    else UnitLiteral(span=lbrace_token.span)
+                )
                 if not statements:
                     return value
                 return BlockExpression(
@@ -948,8 +1006,11 @@ class Parser:
             if self.current.type == TokenType.KEYWORD_RETURN:
                 return_stmt = self.parse_statement()
                 statements.append(return_stmt)
-                value = return_stmt.value
-                break
+                if returned_value is None:
+                    returned_value = return_stmt.value
+                while self.current.type == TokenType.SEMICOLON:
+                    self._advance()
+                continue
 
             if self.current.type == TokenType.KEYWORD_IF:
                 state = self._save()
@@ -957,7 +1018,10 @@ class Parser:
                     if_stmt = self.parse_if_statement()
                     while self.current.type == TokenType.SEMICOLON:
                         self._advance()
-                    if self.current.type == TokenType.RBRACE:
+                    if (
+                        self.current.type == TokenType.RBRACE
+                        and _if_statement_has_final_else(if_stmt)
+                    ):
                         self._restore(state)
                     else:
                         statements.append(if_stmt)
@@ -1038,6 +1102,8 @@ class Parser:
                 hint="Only the last item in a block value can be an expression; use `let` to name intermediate values or `return` to exit early.",
             )
         self._advance()  # '}'
+        if returned_value is not None:
+            value = returned_value
         if not statements:
             return value
         return BlockExpression(
@@ -1072,19 +1138,11 @@ class Parser:
                 print_token.span,
                 hint="Use `print(value)` to write output, or choose another name for the variable.",
             )
-        self._expect(
-            TokenType.LPAREN,
+        values = self._parse_call_arguments(
             "Expected '(' after print",
-            hint="`print` takes one or more comma-separated values: `print(a, b)`.",
-        )
-        values = [self.parse_expression()]
-        while self.current.type == TokenType.COMMA:
-            self._advance()
-            values.append(self.parse_expression())
-        self._expect(
-            TokenType.RPAREN,
+            "`print` takes one or more comma-separated values: `print(a, b)`.",
             "Expected ')' after print argument",
-            hint="Separate values with commas, and close the call with `)`.",
+            "Separate values with commas, and close the call with `)`.",
         )
         return PrintStatement(values=tuple(values), span=print_token.span)
 
@@ -1502,15 +1560,14 @@ class Parser:
             span=lbracket_token.span,
         )
 
-    def parse_call(
-        self, callee: Expression, type_arguments: tuple[TypeAnnotation, ...] = ()
-    ) -> CallExpression:
-        lparen_token = self.current
-        self._expect(
-            TokenType.LPAREN,
-            "Expected '(' after function name",
-            hint="Write a call as `name(arguments)`.",
-        )
+    def _parse_call_arguments(
+        self,
+        open_message: str,
+        open_hint: str,
+        close_message: str,
+        close_hint: str,
+    ) -> list[Expression]:
+        self._expect(TokenType.LPAREN, open_message, hint=open_hint)
         arguments: list[Expression] = []
         if self.current.type != TokenType.RPAREN:
             while True:
@@ -1521,10 +1578,18 @@ class Parser:
                         break
                     continue
                 break
-        self._expect(
-            TokenType.RPAREN,
+        self._expect(TokenType.RPAREN, close_message, hint=close_hint)
+        return arguments
+
+    def parse_call(
+        self, callee: Expression, type_arguments: tuple[TypeAnnotation, ...] = ()
+    ) -> CallExpression:
+        lparen_token = self.current
+        arguments = self._parse_call_arguments(
+            "Expected '(' after function name",
+            "Write a call as `name(arguments)`.",
             "Expected ')' after arguments",
-            hint="Close the call with `)`.",
+            "Close the call with `)`.",
         )
         return CallExpression(
             callee=callee,

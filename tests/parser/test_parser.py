@@ -780,10 +780,14 @@ class TestParser(unittest.TestCase):
         with self.assertRaisesRegex(SyntaxError, "Type 'List' needs a type argument"):
             parser.parse_program()
 
-    def test_parse_trailing_type_argument_comma_rejected(self):
+    def test_parse_trailing_type_argument_comma_allowed(self):
         parser = Parser(Lexer("fn f(xs: List[Int,]) { xs }"))
-        with self.assertRaisesRegex(SyntaxError, "Type argument list ends with a comma"):
-            parser.parse_program()
+        program = parser.parse_program()
+        declaration = program.statements[0]
+        self.assertEqual(
+            declaration.parameters[0].type_name,
+            TypeAnnotation("List", [TypeAnnotation("Int", [])]),
+        )
 
     def test_parse_list_missing_comma_rejected(self):
         parser = Parser(Lexer("let xs = [1 2]"))
@@ -919,6 +923,73 @@ class TestParser(unittest.TestCase):
         assert isinstance(stmt, LetStatement)
         self.assertIsInstance(stmt.value, VariantConstruction)
         self.assertEqual(stmt.value.enum_name.name, "Status")
+
+    def test_parse_import_rejects_trailing_comma(self):
+        with self.assertRaisesRegex(SyntaxError, "reserved keyword"):
+            Parser(
+                Lexer("from math import square,\nlet x = 1")
+            ).parse_program()
+
+    def test_parse_trailing_if_statement_without_else(self):
+        program = Parser(
+            Lexer("fn f(c: Bool) { if c { print(1) } }")
+        ).parse_program()
+        body = program.statements[0].body
+        self.assertIsInstance(body, BlockExpression)
+        self.assertIsInstance(body.statements[0], IfStatement)
+        self.assertIsNone(body.statements[0].else_branch)
+        self.assertIsInstance(body.value, UnitLiteral)
+
+    def test_parse_trailing_if_statement_else_if_without_final_else(self):
+        program = Parser(
+            Lexer("fn f(a: Bool, b: Bool) { if a { print(1) } else if b { print(2) } }")
+        ).parse_program()
+        body = program.statements[0].body
+        self.assertIsInstance(body, BlockExpression)
+        self.assertIsInstance(body.statements[0], IfStatement)
+        self.assertIsInstance(body.value, UnitLiteral)
+
+    def test_parse_trailing_if_with_final_else_is_value(self):
+        program = Parser(
+            Lexer("fn f(c: Bool) -> Int { if c { 1 } else { 2 } }")
+        ).parse_program()
+        self.assertIsInstance(program.statements[0].body, IfExpression)
+
+    def test_parse_return_followed_by_statement(self):
+        program = Parser(
+            Lexer('fn f() -> Int { return 1 print("dead") }')
+        ).parse_program()
+        body = program.statements[0].body
+        self.assertIsInstance(body, BlockExpression)
+        from swarna.compiler.ast.nodes import ReturnStatement
+
+        self.assertIsInstance(body.statements[0], ReturnStatement)
+        self.assertIsInstance(body.statements[1], PrintStatement)
+        self.assertEqual(body.value, IntegerLiteral(1))
+
+    def test_parse_forward_struct_construction(self):
+        from swarna.compiler.ast.nodes import StructConstruction
+
+        program = Parser(
+            Lexer("fn make() -> Point { Point { x: 1 } } struct Point { x: Int }")
+        ).parse_program()
+        self.assertIsInstance(program.statements[0].body, StructConstruction)
+
+    def test_parse_forward_enum_construction(self):
+        from swarna.compiler.ast.nodes import VariantConstruction
+
+        program = Parser(
+            Lexer("fn pick() -> Color { Color.Red } enum Color { Red, Blue }")
+        ).parse_program()
+        self.assertIsInstance(program.statements[0].body, VariantConstruction)
+
+    def test_parse_print_allows_trailing_comma(self):
+        program = Parser(Lexer("print(1,)")).parse_program()
+        self.assertEqual(program.statements[0], PrintStatement(values=(IntegerLiteral(1),)))
+
+    def test_parse_print_allows_empty_arguments(self):
+        program = Parser(Lexer("print()")).parse_program()
+        self.assertEqual(program.statements[0], PrintStatement(values=()))
 
     def test_deeply_nested_source_is_a_syntax_error(self):
         source = "let x = " + "(" * 3000 + "1" + ")" * 3000 + "\n"

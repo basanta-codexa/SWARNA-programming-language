@@ -115,6 +115,9 @@ constructed as `Name.Variant` or `Name.Variant(value)`.
 Structs and enums are value types. Equality is structural. Assigning a struct
 copies it; changing a field on the copy does not change the original.
 
+Top-level declarations are visible throughout the file, so a function may
+construct a struct or enum declared later in the same file.
+
 ### 3.4 Function types
 
 `Function[P, R]` is the type of a function that takes one parameter of type `P`
@@ -192,7 +195,9 @@ copied on assignment; a field write updates the binding that holds the value.
 The literal forms are integers, floats, strings, interpolated strings, `true`,
 `false`, `()`, list literals `[a, b]`, and map literals `{key: value}`. List
 and map literals may be empty. Trailing commas are allowed in list and map
-literals.
+literals, calls, `print`, parameter lists, and type parameter and type argument
+lists. Imports do not allow a trailing comma because they have no closing
+delimiter and newlines are not significant.
 
 ```swarna
 let empty_list: List[Int] = []
@@ -287,7 +292,9 @@ Assignments are statements, not expressions.
 
 ### 6.1 `if`
 
-`if` is both a statement and an expression. Statement form may omit `else`:
+`if` is both a statement and an expression. Statement form may omit `else`, and
+it also works as the final item in a block expression (the block then produces
+`()`):
 
 ```swarna
 if score >= 60 {
@@ -315,7 +322,8 @@ character at a time), or a `Map` (its keys, in first-insertion order).
 ### 6.3 `return`
 
 A function returns its last expression. `return expression` exits early with a
-value. A bare `return` returns `()`.
+value. A bare `return` returns `()`. Statements may follow a `return`; they are
+still type-checked but are unreachable at runtime.
 
 ### 6.4 `try` and `throw`
 
@@ -405,9 +413,9 @@ impl Point {
 print(Point { x: 3, y: 4 }.length_squared())
 ```
 
-Methods are declared in `impl Type { ... }` blocks. The first parameter is
-conventionally named `self`; methods use it to read fields. Methods can be
-called on struct and enum values.
+Methods are declared in `impl Type { ... }` blocks. The first parameter must be
+named `self` and cannot have a type annotation; methods use it to read fields.
+Methods can be called on struct and enum values.
 
 ## 8. Modules
 
@@ -432,9 +440,9 @@ supported. The REPL does not resolve imports.
 
 ## 9. Printing and standard library
 
-`print(value, ...)` writes each value separated by `, ` and ends with a
-newline. `Unit` prints as `()`. Strings print without quotes; other values use
-their literal form.
+`print(value, ...)` requires at least one value and writes each value separated
+by `, ` and ends with a newline. A trailing comma is allowed. `Unit` prints as
+`()`. Strings print without quotes; other values use their literal form.
 
 The built-in functions are part of the language but are listed separately in
 [Standard library](STDLIB.md). They cover text, numbers, lists, maps, files,

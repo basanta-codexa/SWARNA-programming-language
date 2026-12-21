@@ -66,8 +66,10 @@ class TestPrintExpression(unittest.TestCase):
         self.assertEqual(interpreter.output, [1])
 
     def test_zero_arguments_are_rejected(self):
-        with self.assertRaises(SwarnaSemanticError):
-            _check("let u = print()")
+        for source in ("let u = print()", "print()"):
+            with self.subTest(source=source):
+                with self.assertRaises(SwarnaSemanticError):
+                    _check(source)
 
 
 if __name__ == "__main__":

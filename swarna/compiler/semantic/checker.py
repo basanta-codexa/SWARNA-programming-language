@@ -1154,6 +1154,12 @@ class TypeChecker:
             return
 
         if isinstance(stmt, PrintStatement):
+            if not stmt.values:
+                self._error(
+                    "Function 'print' expects at least 1 argument, got 0",
+                    stmt.span,
+                    "Pass the value to print, as in `print(value)`.",
+                )
             for value in stmt.values:
                 self.check_expression(value)
             return

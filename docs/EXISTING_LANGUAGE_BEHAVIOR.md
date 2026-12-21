@@ -546,9 +546,8 @@ collection. Modules are flat sibling files and do not support subdirectories.
 
 The linter is intentionally conservative: it does not type-check, it treats a
 name used anywhere in the file as used, and it does not flag unused functions,
-structs, enums, or public declarations. The parser already rejects code after a
-`return` inside a block value, so the unreachable-code rule mainly catches code
-after `throw`, `break`, `continue`, and `if` branches that both exit.
+structs, enums, or public declarations. The unreachable-code rule catches code
+after `return`, `throw`, `break`, `continue`, and `if` branches that both exit.
 
 This document intentionally does not describe those proposed features. See
 the production blueprint for future direction.

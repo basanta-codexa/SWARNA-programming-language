@@ -92,7 +92,7 @@ throw try catch fn from import pub struct enum impl match and or not
 <return-statement> = "return" [ <expression> ] ;
 <throw-statement> = "throw" <expression> ;
 
-<print-statement> = "print" "(" <expression> { "," <expression> } ")" ;
+<print-statement> = "print" "(" [ <expression> { "," <expression> } [ "," ] ] ")" ;
 
 <match-statement> = <match-expression> ;
 
@@ -132,8 +132,8 @@ A `block` is a statement block; its value is `()`.
                          "(" [ <parameter-list> ] ")"
                          [ "->" <type> ] <block-expression> ;
 
-<type-parameters> = "[" <identifier> { "," <identifier> } "]" ;
-<type-arguments>  = "[" <type> { "," <type> } "]" ;
+<type-parameters> = "[" <identifier> { "," <identifier> } [ "," ] "]" ;
+<type-arguments>  = "[" <type> { "," <type> } [ "," ] "]" ;
 
 <parameter-list>  = <parameter> { "," <parameter> } [ "," ] ;
 <parameter>       = <identifier> [ ":" <type> ] ;
@@ -150,21 +150,23 @@ A `block` is a statement block; its value is `()`.
 ```
 
 Struct fields and enum variants may be separated by commas or by whitespace.
-A trailing comma is allowed. Type parameter lists do not allow a trailing
-comma. Anonymous functions require typed parameters and a return type; named
-functions do not.
+A trailing comma is allowed there and in type parameter lists, type argument
+lists, parameter lists, calls, and print. Imports have no closing delimiter in
+a newline-insensitive language, so a trailing comma is not accepted there.
+Anonymous functions require typed parameters and a return type; named functions
+do not.
 
-Struct and enum construction requires the declaration to be known when the
-construct is parsed. A construction before its declaration in the same file is
-not accepted.
+Struct and enum declarations may appear anywhere at the top level. Construction
+may appear before the declaration in the same file; imported declarations are
+known before parsing as well.
 
 ## 4. Types
 
 ```ebnf
-<type>            = <identifier> [ "[" <type> { "," <type> } "]" ] ;
+<type>            = <identifier> [ "[" <type> { "," <type> } [ "," ] "]" ] ;
 ```
 
-There is no trailing comma in a type argument list. The built-in type names are
+A trailing comma is allowed in a type argument list. The built-in type names are
 `Int`, `Float`, `Bool`, `String`, `Unit`, `List`, `Map`, and `Function`.
 User-defined structs and enums use their declared names. Valid forms include:
 
@@ -249,9 +251,9 @@ Block expressions are only introduced by `fn`, `if`, `else`, `elif`, `match`
 arms, and other constructs that explicitly require a block.
 
 `<struct-construction>` is recognized only when the leading identifier names a
-declared struct and the next token is `{`. `<variant-construction>` is
-recognized only when the leading identifier names a declared enum and the next
-token is `.`.
+declared struct (including one declared later in the same file) and the next
+token is `{`. `<variant-construction>` is recognized only when the leading
+identifier names a declared enum and the next token is `.`.
 
 ### 5.2 `if` expression
 
@@ -299,8 +301,11 @@ is required.
 
 A block expression evaluates its statements in order and produces the final
 expression. If there is no final expression, it produces `()`. `return` may
-exit the enclosing function early. Only one final expression is allowed; use
-`let` to name intermediate values.
+exit the enclosing function early and may be followed by other statements; the
+return value determines the block's type when a direct `return` is present.
+Only one final expression is allowed; use `let` to name intermediate values.
+A trailing `if` with a final `else` produces a value, while a trailing `if`
+without a final `else` is a statement and the block produces `()`.
 
 ## 6. Complete operator table
 
@@ -327,5 +332,5 @@ From lowest to highest precedence:
 - A leading `{` in an expression position is always a map literal.
 - A list index or slice must not be empty: `a[]` is invalid. `a[:]`, `a[1:]`,
   and `a[:2]` are valid slices.
-- Map literals and list literals allow trailing commas. Calls, parameter
-  lists, and type parameter lists allow trailing commas where noted.
+- Map and list literals, calls, print, parameter lists, and type parameter and
+  type argument lists allow trailing commas. Imports do not.

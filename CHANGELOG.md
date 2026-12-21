@@ -13,6 +13,22 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   `compiler` or `runtime` modules. This is an import-layout change; language
   behavior, diagnostics, the CLI, bytecode, and release artifacts are
   unchanged. See ADR 0017.
+- Trailing commas are accepted consistently in type parameter lists, type
+  argument lists, and `print`, matching calls, parameter lists, and collection
+  literals. Imports keep rejecting them because they have no closing delimiter
+  and newlines are not significant.
+- A trailing `if` without `else` at the end of a block expression is treated as
+  a statement and the block produces `()`. A trailing `if` with a final `else`
+  still produces a branch value.
+- Statements may follow `return` in a block expression; they are still checked
+  but are unreachable at runtime.
+- Struct and enum declarations may appear after functions that construct them in
+  the same file.
+- `print()` with no arguments is rejected by the type checker in statement form
+  as it already was in expression form.
+
+### Fixed
+- `print(1,)` with a trailing comma now parses like an ordinary function call.
 
 ## [0.9.0] - 2026-12-12
 

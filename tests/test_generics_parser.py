@@ -28,6 +28,18 @@ class TestGenericParsing(unittest.TestCase):
         program = parse("fn pair[K, V](a: K, b: V) -> K { a }")
         self.assertEqual(program.statements[0].type_parameters, ("K", "V"))
 
+    def test_trailing_type_parameter_comma(self):
+        program = parse("fn pair[K, V,](a: K, b: V) -> K { a }")
+        self.assertEqual(program.statements[0].type_parameters, ("K", "V"))
+
+    def test_trailing_type_argument_comma_in_call(self):
+        program = parse("let n = identity[Int,](42)")
+        call = program.statements[0].value
+        self.assertIsInstance(call, CallExpression)
+        self.assertEqual(
+            [argument.name for argument in call.type_arguments], ["Int"]
+        )
+
     def test_explicit_type_arguments(self):
         program = parse("let n = identity[Int](42)")
         call = program.statements[0].value
