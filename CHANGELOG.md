@@ -29,6 +29,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed
 - `print(1,)` with a trailing comma now parses like an ordinary function call.
+- Checking a named function or method no longer leaks its local assignments or
+  declarations into the surrounding checker state. Multiple functions or
+  methods can now use the same local variable names, and unannotated functions
+  with local declarations can be checked without false "already declared"
+  errors after return-type inference. Outer state is restored even when a
+  function or method check fails.
 - The type checker now checks each `if`/`else` branch, `if` expression branch,
   match arm, and `try`/`catch` block from an independent copy of the incoming
   environment. Branch environments are merged afterward: compatible

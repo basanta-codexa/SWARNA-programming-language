@@ -660,8 +660,11 @@ class TypeChecker:
         saved_current_return = self.current_return_type
         saved_return_types = self.return_types
         saved_assigned = self.assigned
+        saved_declared_names = self.declared_names
         saved_type_variables = self.type_variables
         self.env = dict(self.env)
+        self.assigned = set(saved_assigned)
+        self.declared_names = set(saved_declared_names)
         self.type_variables = set(signature.type_parameters)
         self.function_depth += 1
         self.current_return_type = signature.return_type
@@ -722,6 +725,7 @@ class TypeChecker:
             self.current_return_type = saved_current_return
             self.return_types = saved_return_types
             self.assigned = saved_assigned
+            self.declared_names = saved_declared_names
             self.type_variables = saved_type_variables
 
     def check_impl(self, stmt: ImplDeclaration) -> None:
@@ -733,8 +737,11 @@ class TypeChecker:
             saved_current_return = self.current_return_type
             saved_return_types = self.return_types
             saved_assigned = self.assigned
+            saved_declared_names = self.declared_names
             saved_self_type = self.self_type
             self.env = dict(self.env)
+            self.assigned = set(saved_assigned)
+            self.declared_names = set(saved_declared_names)
             self.env["self"] = Binding(
                 receiver_type,
                 constant=True,
@@ -784,6 +791,7 @@ class TypeChecker:
                 self.current_return_type = saved_current_return
                 self.return_types = saved_return_types
                 self.assigned = saved_assigned
+                self.declared_names = saved_declared_names
                 self.self_type = saved_self_type
 
     def _resolve_type(self, type_name: TypeAnnotation | None, default: Type | None) -> Type | None:
