@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import Callable, NoReturn, TypeVar
+
+_T = TypeVar("_T")
 
 from swarna.compiler.ast.nodes import (
     AnonymousFunction,
@@ -130,6 +132,13 @@ class Binding:
     type: Type
     constant: bool = False
     span: SourceSpan | None = None
+
+
+@dataclass
+class _CheckerState:
+    env: dict[str, Binding]
+    assigned: set[str]
+    declared_names: set[str]
 
 
 @dataclass(frozen=True)
@@ -1133,24 +1142,21 @@ class TypeChecker:
             return
 
         if isinstance(stmt, TryCatchStatement):
-            before_assigned = set(self.assigned)
-            before_declared = set(self.declared_names)
-            self.check_block(stmt.try_block)
-            try_assigned = set(self.assigned)
-            self.assigned = set(before_assigned)
-            self.declared_names = set(before_declared)
-            saved_env = self.env
-            self.env = dict(self.env)
-            self.env[stmt.catch_name.name] = Binding(Type.STRING, constant=False, span=stmt.catch_name.span)
-            self.assigned.add(stmt.catch_name.name)
-            try:
+            incoming = self._snapshot_state()
+            _, try_state = self._check_branch(
+                incoming, lambda: self.check_block(stmt.try_block)
+            )
+
+            def check_catch() -> None:
+                self.env[stmt.catch_name.name] = Binding(
+                    Type.STRING, constant=False, span=stmt.catch_name.span
+                )
+                self.assigned.add(stmt.catch_name.name)
                 self.check_block(stmt.catch_block)
-                catch_assigned = set(self.assigned)
-            finally:
-                self.env = saved_env
-                self.assigned = set(before_assigned)
-                self.declared_names = set(before_declared)
-            self.assigned = try_assigned & catch_assigned
+                self._restore_branch_local(incoming, stmt.catch_name.name)
+
+            _, catch_state = self._check_branch(incoming, check_catch)
+            self._merge_branches(incoming, [try_state, catch_state], stmt.span)
             return
 
         if isinstance(stmt, PrintStatement):
@@ -1165,19 +1171,18 @@ class TypeChecker:
             return
 
         if isinstance(stmt, IfStatement):
-            before_assigned = set(self.assigned)
-            before_declared = set(self.declared_names)
             self._check_condition(stmt.condition, "`if` condition")
-            self.check_block(stmt.then_branch)
-            then_assigned = set(self.assigned)
-            self.assigned = set(before_assigned)
-            self.declared_names = set(before_declared)
+            incoming = self._snapshot_state()
+            _, then_state = self._check_branch(
+                incoming, lambda: self.check_block(stmt.then_branch)
+            )
             if stmt.else_branch is None:
-                self.assigned = set(before_assigned)
+                else_state = incoming
             else:
-                self.check_block(stmt.else_branch)
-                self.assigned = then_assigned & self.assigned
-                self.declared_names = set(before_declared)
+                _, else_state = self._check_branch(
+                    incoming, lambda: self.check_block(stmt.else_branch)
+                )
+            self._merge_branches(incoming, [then_state, else_state], stmt.span)
             return
 
         if isinstance(stmt, WhileStatement):
@@ -1267,6 +1272,109 @@ class TypeChecker:
                 self.check_statement(stmt)
         finally:
             self.block_depth -= 1
+
+    def _snapshot_state(self) -> _CheckerState:
+        return _CheckerState(
+            env=dict(self.env),
+            assigned=set(self.assigned),
+            declared_names=set(self.declared_names),
+        )
+
+    def _restore_state(self, state: _CheckerState) -> None:
+        self.env = dict(state.env)
+        self.assigned = set(state.assigned)
+        self.declared_names = set(state.declared_names)
+
+    def _check_branch(
+        self,
+        incoming: _CheckerState,
+        action: Callable[[], _T],
+    ) -> tuple[_T, _CheckerState]:
+        self._restore_state(incoming)
+        try:
+            value = action()
+            return value, self._snapshot_state()
+        finally:
+            self._restore_state(incoming)
+
+    def _restore_branch_local(self, incoming: _CheckerState, name: str) -> None:
+        if name in incoming.env:
+            self.env[name] = incoming.env[name]
+        else:
+            self.env.pop(name, None)
+        if name in incoming.assigned:
+            self.assigned.add(name)
+        else:
+            self.assigned.discard(name)
+        if name in incoming.declared_names:
+            self.declared_names.add(name)
+        else:
+            self.declared_names.discard(name)
+
+    def _merge_branch_binding(
+        self,
+        name: str,
+        bindings: list[Binding],
+        fallback_span: SourceSpan | None,
+    ) -> Binding:
+        first = bindings[0]
+        merged_type = first.type
+        for binding in bindings[1:]:
+            if binding.type == merged_type:
+                continue
+            unified = common_element_type(merged_type, binding.type)
+            if unified is None:
+                self._error(
+                    f"Branches declare '{name}' with incompatible types "
+                    f"{merged_type.label} and {binding.type.label}",
+                    binding.span or fallback_span,
+                    "Give the binding the same type in every branch, or use a different name.",
+                    category="type-mismatch",
+                )
+            merged_type = unified
+        for binding in bindings[1:]:
+            if binding.constant != first.constant:
+                self._error(
+                    f"Branches declare '{name}' with incompatible mutability",
+                    binding.span or fallback_span,
+                    "Use `let` in every branch or `const` in every branch.",
+                )
+        return Binding(merged_type, constant=first.constant, span=first.span)
+
+    def _merge_branches(
+        self,
+        incoming: _CheckerState,
+        branches: list[_CheckerState],
+        span: SourceSpan | None,
+    ) -> None:
+        if not branches:
+            self._restore_state(incoming)
+            return
+        names = list(incoming.env)
+        seen = set(names)
+        for branch in branches:
+            for name in branch.env:
+                if name not in seen:
+                    seen.add(name)
+                    names.append(name)
+        merged_env: dict[str, Binding] = {}
+        for name in names:
+            bindings = [
+                branch.env[name] for branch in branches if name in branch.env
+            ]
+            if not bindings:
+                continue
+            merged_env[name] = self._merge_branch_binding(name, bindings, span)
+        assigned = set(branches[0].assigned)
+        for branch in branches[1:]:
+            assigned &= branch.assigned
+        assigned.intersection_update(merged_env)
+        declared = set()
+        for branch in branches:
+            declared |= branch.declared_names
+        self.env = merged_env
+        self.assigned = assigned
+        self.declared_names = declared
 
     def _require_builtin_string(
         self,
@@ -2144,17 +2252,17 @@ class TypeChecker:
             return self.check_expression(expr.value)
 
         if isinstance(expr, IfExpression):
-            before_assigned = set(self.assigned)
-            before_declared = set(self.declared_names)
             self._check_condition(expr.condition, "`if` condition")
-            then_type = self.check_expression(expr.then_value)
-            then_assigned = set(self.assigned)
-            self.assigned = set(before_assigned)
-            self.declared_names = set(before_declared)
-            else_type = self.check_expression(expr.else_value)
-            self.assigned = then_assigned & self.assigned
-            self.declared_names = set(before_declared)
-            return self._common_type(then_type, else_type, expr)
+            incoming = self._snapshot_state()
+            then_type, then_state = self._check_branch(
+                incoming, lambda: self.check_expression(expr.then_value)
+            )
+            else_type, else_state = self._check_branch(
+                incoming, lambda: self.check_expression(expr.else_value)
+            )
+            result_type = self._common_type(then_type, else_type, expr)
+            self._merge_branches(incoming, [then_state, else_state], expr.span)
+            return result_type
 
         self._error(
             f"Unsupported expression: {type(expr).__name__}",
@@ -2478,70 +2586,69 @@ class TypeChecker:
                 category="unknown-enum",
             )
         variants = self.enums[subject_type.name]
-        before_env = dict(self.env)
-        before_assigned = set(self.assigned)
-        before_declared = set(self.declared_names)
+        incoming = self._snapshot_state()
         seen: set[str] = set()
         found_wildcard = False
         result_type = Type.UNKNOWN
-        arm_assignments: list[set[str]] = []
-        try:
-            for arm in expr.arms:
-                if found_wildcard:
-                    self._error(
-                        "Unreachable match arm after wildcard",
-                        arm.span,
-                        "Remove arms after `_`, since `_` matches everything.",
-                        category="unreachable-arm",
-                    )
-                self.env = dict(before_env)
-                self.assigned = set(before_assigned)
-                self.declared_names = set(before_declared)
-                self._check_arm_pattern(arm.pattern, variants, expr.subject.span)
-                if isinstance(arm.pattern, VariantPattern):
-                    variant_name = arm.pattern.variant_name.name
-                    if variant_name in seen:
-                        self._error(
-                            f"Duplicate match arm for variant '{variant_name}'",
-                            arm.pattern.span,
-                            "Handle each variant once.",
-                            category="duplicate-arm",
-                        )
-                    seen.add(variant_name)
-                    if arm.pattern.binding is not None:
-                        payload = variants[variant_name]
-                        binding = arm.pattern.binding
-                        self.env[binding.name] = Binding(
-                            payload if payload is not None else Type.UNKNOWN,
-                            constant=False,
-                            span=binding.span,
-                        )
-                        self.assigned.add(binding.name)
-                        self.declared_names.add(binding.name)
-                else:
-                    found_wildcard = True
-                arm_type = self.check_expression(arm.value)
-                result_type = self._common_type(
-                    result_type, arm_type, expr, arm.value.span, "match arms"
-                )
-                arm_assignments.append(set(self.assigned))
-            if not found_wildcard and seen != set(variants):
-                missing = [name for name in variants if name not in seen]
+        arm_states: list[_CheckerState] = []
+        for arm in expr.arms:
+            if found_wildcard:
                 self._error(
-                    f"Non-exhaustive match: missing variant(s) {', '.join(missing)}",
-                    expr.span,
-                    "Handle every variant or add a `_` arm.",
-                    category="non-exhaustive-match",
+                    "Unreachable match arm after wildcard",
+                    arm.span,
+                    "Remove arms after `_`, since `_` matches everything.",
+                    category="unreachable-arm",
                 )
-        finally:
-            self.env = before_env
-            self.assigned = set(before_assigned)
-            self.declared_names = set(before_declared)
-        if arm_assignments:
-            assigned_out = set(arm_assignments[0])
-            for names in arm_assignments[1:]:
-                assigned_out &= names
-            self.assigned = assigned_out
+            self._check_arm_pattern(arm.pattern, variants, expr.subject.span)
+            binding = None
+            payload: Type | None = None
+            if isinstance(arm.pattern, VariantPattern):
+                variant_name = arm.pattern.variant_name.name
+                if variant_name in seen:
+                    self._error(
+                        f"Duplicate match arm for variant '{variant_name}'",
+                        arm.pattern.span,
+                        "Handle each variant once.",
+                        category="duplicate-arm",
+                    )
+                seen.add(variant_name)
+                if arm.pattern.binding is not None:
+                    binding = arm.pattern.binding
+                    payload = variants[variant_name]
+            else:
+                found_wildcard = True
+
+            def check_arm(
+                arm=arm, binding=binding, payload=payload
+            ) -> Type:
+                if binding is not None:
+                    self.env[binding.name] = Binding(
+                        payload if payload is not None else Type.UNKNOWN,
+                        constant=False,
+                        span=binding.span,
+                    )
+                    self.assigned.add(binding.name)
+                    self.declared_names.add(binding.name)
+                try:
+                    return self.check_expression(arm.value)
+                finally:
+                    if binding is not None:
+                        self._restore_branch_local(incoming, binding.name)
+
+            arm_type, arm_state = self._check_branch(incoming, check_arm)
+            result_type = self._common_type(
+                result_type, arm_type, expr, arm.value.span, "match arms"
+            )
+            arm_states.append(arm_state)
+        if not found_wildcard and seen != set(variants):
+            missing = [name for name in variants if name not in seen]
+            self._error(
+                f"Non-exhaustive match: missing variant(s) {', '.join(missing)}",
+                expr.span,
+                "Handle every variant or add a `_` arm.",
+                category="non-exhaustive-match",
+            )
+        self._merge_branches(incoming, arm_states, expr.span)
         return result_type
 
     def _check_arm_pattern(

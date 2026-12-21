@@ -29,6 +29,14 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed
 - `print(1,)` with a trailing comma now parses like an ordinary function call.
+- The type checker now checks each `if`/`else` branch, `if` expression branch,
+  match arm, and `try`/`catch` block from an independent copy of the incoming
+  environment. Branch environments are merged afterward: compatible
+  declarations unify (including `Int`/`Float` and map/list refinements), a
+  name assigned on every branch is definitely assigned, and incompatible branch
+  declarations (types or `let`/`const` mutability) are reported instead of
+  silently using one branch's binding. Pattern bindings and the catch variable
+  no longer leak into the surrounding environment.
 
 ## [0.9.0] - 2026-12-12
 

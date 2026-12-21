@@ -168,6 +168,18 @@ Bindings and declarations are visible in the block where they are declared and
 in nested blocks, subject to definite-assignment analysis. A name must be
 definitely assigned on every path that reaches a use.
 
+Conditional and alternative blocks (`if`/`else` statements, `if` expression
+branches, match arms, and `try`/`catch` blocks) are each checked from an
+independent copy of the incoming environment. After checking, their
+environments are merged: a declaration made in every branch is visible
+afterwards, a declaration made in only some branches is visible but not
+definitely assigned, and the same name declared in multiple branches must have
+a compatible type (with `Int` widening to `Float` and map/list refinements
+unified) and the same mutability (`let` or `const`); otherwise the checker
+reports an error. Neither branch can reference a declaration made only in a
+sibling branch. Pattern bindings and the catch variable remain local to their
+arm or catch block.
+
 Function bodies receive a local environment copied from the surrounding
 top-level bindings. Local declarations do not leak out. Assignment to a
 top-level name inside a function changes the local copy, not the global
@@ -332,6 +344,8 @@ it becomes the error message.
 
 `try { ... } catch name { ... }` runs the try block and, if a runtime error is
 raised, binds the message to `name` as a `String` and runs the catch block.
+The try and catch blocks are type-checked from independent copies of the
+incoming environment, and compatible declarations are merged afterward.
 Type errors and syntax errors are detected before execution and cannot be
 caught. `finally` is not implemented.
 

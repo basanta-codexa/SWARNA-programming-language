@@ -161,9 +161,13 @@ Function bodies run in a local environment copied from top-level bindings.
 Local declarations do not leak. Assignment to a top-level name inside a
 function changes the local copy, not the global binding.
 
-`if` and loop bodies currently leak declarations into the surrounding
-environment, matching the existing block model. Loop variables are restored
-after the loop.
+`if` statement branches (`then` and `else`) and loop bodies are checked
+independently of their sibling paths. Declarations made in compatible branches
+merge into the surrounding environment after the construct, but a declaration
+present in only one branch is not definitely assigned. The same name declared
+in branches with incompatible types or with both `let` and `const` is rejected.
+Loop variables are restored after the loop. Declarations in loop bodies still
+leak into the surrounding environment.
 
 ## 6. Expressions and operators
 
@@ -437,7 +441,10 @@ try {
 
 - `throw` requires a `String` message.
 - `catch` binds the error message as a `String`.
-- Try and catch blocks have separate scopes.
+- Try and catch blocks have separate scopes. In the type checker, declarations
+  in the try or catch block are merged after the construct if compatible;
+  neither block can use declarations made only in the other, and the catch
+  variable is visible only in the catch block.
 - Caught errors continue after the `try`/`catch`.
 - Unhandled errors terminate the CLI with exit code 1.
 - `Result<T, E>` is not implemented.
@@ -529,8 +536,10 @@ without an ADR:
 - `if` expressions require a final `else`; `match` expressions must cover every
   variant of the matched enum.
 - Functions are hoisted and have local scope.
-- No general block scoping beyond functions, loop-variable restoration, and
-  catch-scope isolation; `if` and loop body declarations leak.
+- No general block scoping beyond functions, branch-environment isolation,
+  loop-variable restoration, pattern-binding scoping, and catch-scope
+  isolation; compatible branch declarations merge and incompatible branch
+  declarations are rejected. Loop body declarations still leak.
 - Built-in names and keywords are reserved.
 - `print` is both a statement and a `Unit`-returning expression.
 - Errors carry stable codes, severity, hints, and optional labels, but the CLI
