@@ -3,6 +3,7 @@ const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/
 const SOURCE_ROOT = "/home/pyodide/swarna_src";
 const DEFAULT_MAX_STEPS = 100000;
 const DEFAULT_MAX_OUTPUT_CHARS = 50000;
+const DEFAULT_MAX_RANGE_SIZE = 100000;
 
 let runJson = null;
 
@@ -53,8 +54,17 @@ function runProgram(message) {
     const maxOutputChars = Number.isInteger(message.maxOutputChars)
       ? message.maxOutputChars
       : DEFAULT_MAX_OUTPUT_CHARS;
+    const maxRangeSize = Number.isInteger(message.maxRangeSize)
+      ? message.maxRangeSize
+      : DEFAULT_MAX_RANGE_SIZE;
     const result = JSON.parse(
-      runJson(message.source, message.engine, maxSteps, maxOutputChars),
+      runJson(
+        message.source,
+        message.engine,
+        maxSteps,
+        maxOutputChars,
+        maxRangeSize,
+      ),
     );
     self.postMessage({ type: "result", id, result });
   } catch (error) {

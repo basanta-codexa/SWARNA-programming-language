@@ -10,7 +10,10 @@ from typing import Any, Callable
 from swarna.compiler.bytecode.instructions import Instruction, Op
 from swarna.compiler.bytecode.program import CompiledProgram, FunctionInfo
 from swarna.compiler.diagnostics import SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
-from swarna.compiler.limits import limit_from_env
+from swarna.compiler.limits import (
+    DEFAULT_MAX_RANGE_SIZE,
+    limit_from_env,
+)
 from swarna.runtime.builtins import call_builtin
 from swarna.runtime.collections import MISSING, call_collection_method
 from swarna.runtime.csv import read_csv_data
@@ -27,6 +30,7 @@ from swarna.compiler.values import (
     first_value,
     format_value,
     last_value,
+    range_value,
     slice_value,
     struct_get,
     struct_with_field,
@@ -74,7 +78,11 @@ class CatchScope:
 
 
 class VM:
-    def __init__(self, max_steps: int | None = None) -> None:
+    def __init__(
+        self,
+        max_steps: int | None = None,
+        max_range_size: int | None = None,
+    ) -> None:
         self.stack: list[Value] = []
         self.env: dict[str, Value] = {}
         self.constant: set[str] = set()
@@ -94,6 +102,13 @@ class VM:
             max_steps
             if max_steps is not None
             else limit_from_env("SWARNA_MAX_STEPS")
+        )
+        if max_range_size is None:
+            max_range_size = limit_from_env("SWARNA_MAX_RANGE_SIZE")
+        self.max_range_size = (
+            max_range_size
+            if max_range_size is not None
+            else DEFAULT_MAX_RANGE_SIZE
         )
         self.steps = 0
 
@@ -811,7 +826,15 @@ class VM:
                             ins.span,
                             hint="Use a non-zero step, such as `1` or `-1`.",
                         )
-                    self.stack.append(list(range(start, stop, step)))
+                    self.stack.append(
+                        range_value(
+                            start,
+                            stop,
+                            step,
+                            self.max_range_size,
+                            ins.span,
+                        )
+                    )
                 elif ins.op == Op.INPUT:
                     line = sys.stdin.readline()
                     if line == "":

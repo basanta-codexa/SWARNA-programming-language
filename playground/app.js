@@ -2,6 +2,7 @@ const RUN_TIMEOUT_MS = 5000;
 const BOOT_TIMEOUT_MS = 60000;
 const MAX_STEPS = 100000;
 const MAX_OUTPUT_CHARS = 50000;
+const MAX_RANGE_SIZE = 100000;
 const WORKER_URL = "worker.js";
 
 const editor = document.getElementById("editor");
@@ -249,6 +250,7 @@ function run() {
       engine: engine.value,
       maxSteps: MAX_STEPS,
       maxOutputChars: MAX_OUTPUT_CHARS,
+      maxRangeSize: MAX_RANGE_SIZE,
     });
   } catch (error) {
     const message = error && error.message ? error.message : String(error);

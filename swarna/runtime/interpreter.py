@@ -9,7 +9,10 @@ from swarna.compiler.ast.nodes import AnonymousFunction, AssignmentStatement, Bi
 from swarna.compiler.builtins import SHARED_BUILTINS
 from swarna.compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from swarna.compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
-from swarna.compiler.limits import limit_from_env
+from swarna.compiler.limits import (
+    DEFAULT_MAX_RANGE_SIZE,
+    limit_from_env,
+)
 from swarna.compiler.semantic.checker import BUILTIN_NAMES, annotation_for_type
 from swarna.runtime.builtins import call_builtin
 from swarna.runtime.collections import MISSING, call_collection_method
@@ -27,6 +30,7 @@ from swarna.compiler.values import (
     last_value,
     format_literal,
     format_value,
+    range_value,
     runtime_type_name,
     slice_value,
     sum_value,
@@ -76,7 +80,11 @@ class Function:
 
 
 class Interpreter:
-    def __init__(self, max_steps: int | None = None) -> None:
+    def __init__(
+        self,
+        max_steps: int | None = None,
+        max_range_size: int | None = None,
+    ) -> None:
         self.global_env: dict[str, Value] = {}
         self.global_constant: dict[str, bool] = {}
         self.global_annotations: dict[str, TypeAnnotation] = {}
@@ -97,6 +105,13 @@ class Interpreter:
             max_steps
             if max_steps is not None
             else limit_from_env("SWARNA_MAX_STEPS")
+        )
+        if max_range_size is None:
+            max_range_size = limit_from_env("SWARNA_MAX_RANGE_SIZE")
+        self.max_range_size = (
+            max_range_size
+            if max_range_size is not None
+            else DEFAULT_MAX_RANGE_SIZE
         )
         self.steps = 0
 
@@ -441,6 +456,7 @@ class Interpreter:
             try:
                 try:
                     for item in iterable:
+                        self._check_step_limit(stmt.span)
                         self.env[name] = item
                         self.constant[name] = False
                         try:
@@ -839,7 +855,13 @@ class Interpreter:
                     expr.arguments[2].span if arg_count == 3 else expr.span,
                     hint="Use a non-zero step, such as `1` or `-1`.",
                 )
-            return list(range(start, stop, step))
+            return range_value(
+                start,
+                stop,
+                step,
+                self.max_range_size,
+                expr.span,
+            )
         if expr.callee.name == "input":
             if len(expr.arguments) != 0:
                 raise SwarnaRuntimeError(

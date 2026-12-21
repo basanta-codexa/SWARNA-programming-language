@@ -393,7 +393,7 @@ Current built-ins:
 | `print(value, ...)` | Statement or expression; joins multiple values with `, `; as expression returns `Unit` |
 | `len(x)` | Length of list, map, or string |
 | `get(map, key, default)` | Safe map lookup |
-| `range(start, stop?, step?)` | Produces `List[Int]` |
+| `range(start, stop?, step?)` | Produces `List[Int]`, bounded by the maximum range size |
 | `input()` | Reads one stdin line without trailing newline |
 | `int(x)` | Converts Int/Bool/Float/whole-number String; rejects non-finite Float |
 | `float(x)` | Converts numeric value/finite String; rejects non-finite results |
@@ -507,7 +507,10 @@ swarna --run --max-call-depth 50 "print(1 + 2)"
 ```
 
 `--max-call-depth N` sets the nested-call limit for `run` and `vm`; the default
-is 200.
+is 200. `--max-range-size N` sets the maximum number of elements `range()` may
+allocate; the default is 1,000,000. The `SWARNA_MAX_STEPS` and
+`SWARNA_MAX_RANGE_SIZE` environment variables supply those limits when the flags
+are absent.
 
 A `.sw` file argument runs by default. A non-existent path-like argument
 produces a `file not found` diagnostic instead of being lexed as source. Source

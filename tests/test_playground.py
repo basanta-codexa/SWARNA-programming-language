@@ -8,6 +8,7 @@ from pathlib import Path
 from swarna import __version__
 from swarna.playground import (
     DEFAULT_MAX_OUTPUT_CHARS,
+    DEFAULT_MAX_RANGE_SIZE,
     DEFAULT_MAX_STEPS,
     run_json,
 )
@@ -59,18 +60,22 @@ class TestPlaygroundBundle(unittest.TestCase):
         worker = (PLAYGROUND / "worker.js").read_text(encoding="utf-8")
         self.assertEqual(DEFAULT_MAX_STEPS, 100_000)
         self.assertEqual(DEFAULT_MAX_OUTPUT_CHARS, 50_000)
+        self.assertEqual(DEFAULT_MAX_RANGE_SIZE, 100_000)
         self.assertIn('id="cancel"', html)
         self.assertIn("RUN_TIMEOUT_MS = 5000", app)
         self.assertIn("MAX_STEPS = 100000", app)
         self.assertIn("MAX_OUTPUT_CHARS = 50000", app)
+        self.assertIn("MAX_RANGE_SIZE = 100000", app)
         self.assertIn("setTimeout", app)
         self.assertIn("terminate()", app)
         self.assertIn('event.key === "Escape"', app)
         self.assertIn("clipOutput", app)
         self.assertIn("DEFAULT_MAX_STEPS = 100000", worker)
         self.assertIn("DEFAULT_MAX_OUTPUT_CHARS = 50000", worker)
+        self.assertIn("DEFAULT_MAX_RANGE_SIZE = 100000", worker)
         self.assertIn("maxSteps", worker)
         self.assertIn("maxOutputChars", worker)
+        self.assertIn("maxRangeSize", worker)
         self.assertIn("boot-error", worker)
 
 
@@ -164,6 +169,26 @@ class TestPlaygroundExamples(unittest.TestCase):
                 )
                 self.assertTrue(exact["ok"], exact.get("error"))
                 self.assertEqual(exact["output"], "abcdefghij")
+
+    def test_range_budget_stops_large_ranges_on_both_engines(self):
+        for engine in ("interpreter", "vm"):
+            with self.subTest(engine=engine):
+                rejected = json.loads(
+                    run_json("print(range(6))", engine, max_range_size=5)
+                )
+                self.assertFalse(rejected["ok"])
+                self.assertIn(
+                    "maximum range size of 5", rejected["error"]
+                )
+                accepted = json.loads(
+                    run_json(
+                        "print(len(range(5)))",
+                        engine,
+                        max_range_size=5,
+                    )
+                )
+                self.assertTrue(accepted["ok"], accepted.get("error"))
+                self.assertEqual(accepted["output"], "5")
 
     def test_examples_are_not_duplicated_in_javascript(self):
         app = (PLAYGROUND / "app.js").read_text(encoding="utf-8")

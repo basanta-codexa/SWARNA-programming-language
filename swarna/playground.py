@@ -17,6 +17,7 @@ from swarna.runtime.interpreter import Interpreter
 
 DEFAULT_MAX_STEPS = 100_000
 DEFAULT_MAX_OUTPUT_CHARS = 50_000
+DEFAULT_MAX_RANGE_SIZE = 100_000
 
 
 class _OutputLimitExceeded(Exception):
@@ -45,6 +46,7 @@ def run_json(
     engine: str = "interpreter",
     max_steps: int | None = DEFAULT_MAX_STEPS,
     max_output_chars: int | None = DEFAULT_MAX_OUTPUT_CHARS,
+    max_range_size: int | None = DEFAULT_MAX_RANGE_SIZE,
 ) -> str:
     """Run ``source`` within the playground budgets and return a JSON result."""
 
@@ -60,6 +62,7 @@ def run_json(
                 print_hook=limiter,
                 source_name="playground.sw",
                 max_steps=max_steps,
+                max_range_size=max_range_size,
             )
         else:
             interpreter = Interpreter()
@@ -69,6 +72,7 @@ def run_json(
                 interpreter=interpreter,
                 source_name="playground.sw",
                 max_steps=max_steps,
+                max_range_size=max_range_size,
             )
         if max_output_chars is not None and len(output) > max_output_chars:
             raise _OutputLimitExceeded

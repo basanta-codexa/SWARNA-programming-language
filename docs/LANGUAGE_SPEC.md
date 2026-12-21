@@ -495,7 +495,12 @@ sandbox:
 
 - `--max-call-depth N` caps nested function calls (default 200).
 - `--max-steps N` caps evaluation steps in both engines (default unlimited).
+  Each `for` and `while` iteration consumes at least one step, even when the
+  loop body is empty.
 - `SWARNA_MAX_STEPS` sets the step limit when the flag is absent.
+- `--max-range-size N` caps how many elements `range()` may allocate (default
+  1,000,000). Oversized ranges fail before the list is built.
+- `SWARNA_MAX_RANGE_SIZE` sets the range-size limit when the flag is absent.
 - `SWARNA_MAX_NESTING` caps bracket nesting before parsing.
 
 A program that exceeds a limit fails with a runtime or syntax diagnostic that

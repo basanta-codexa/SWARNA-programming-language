@@ -27,12 +27,18 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - `print()` with no arguments is rejected by the type checker in statement form
   as it already was in expression form.
 - The browser playground now executes programs in a Web Worker with a 5-second
-  wall-clock deadline, a 100,000-step budget, and a 50,000-character output cap.
-  A run that exceeds its deadline, is cancelled with the Cancel button or
-  Escape, or crashes terminates and recreates the worker, so a stuck program
-  cannot freeze the page.
+  wall-clock deadline, a 100,000-step budget, a 100,000-element range-size
+  budget, and a 50,000-character output cap. A run that exceeds its deadline, is
+  cancelled with the Cancel button or Escape, or crashes terminates and
+  recreates the worker, so a stuck program cannot freeze the page.
 
 ### Fixed
+- `range()` now has a configurable maximum range size (default 1,000,000
+  elements), set with `--max-range-size` or `SWARNA_MAX_RANGE_SIZE`. Oversized
+  ranges are rejected before the list is allocated, in both engines.
+- The interpreter now charges one execution step per `for` loop iteration, so
+  an empty loop body can no longer evade `--max-steps` while the VM counts each
+  `ITER_NEXT`.
 - `print(1,)` with a trailing comma now parses like an ordinary function call.
 - `sum` no longer infers `Int` when its argument has an unknown element type
   (such as an unannotated parameter or a `List[Unknown]` value). It now returns

@@ -203,6 +203,7 @@ def run_source(
     source_name: str | None = None,
     base_dir=None,
     max_steps: int | None = None,
+    max_range_size: int | None = None,
 ) -> str:
     resolved = resolve_source(
         source, source_name=source_name, base_dir=base_dir
@@ -212,6 +213,8 @@ def run_source(
         interpreter = Interpreter()
     if max_steps is not None:
         interpreter.max_steps = max_steps
+    if max_range_size is not None:
+        interpreter.max_range_size = max_range_size
     functions = _functions_from_interpreter(interpreter)
     if function_signatures is not None:
         functions.update(function_signatures)
@@ -242,6 +245,7 @@ def run_vm_source(
     base_dir=None,
     max_call_depth: int | None = None,
     max_steps: int | None = None,
+    max_range_size: int | None = None,
 ) -> str:
     """Run source on the VM, optionally preserving state across calls."""
 
@@ -257,6 +261,8 @@ def run_vm_source(
         target_vm.max_call_depth = max_call_depth
     if max_steps is not None:
         target_vm.max_steps = max_steps
+    if max_range_size is not None:
+        target_vm.max_range_size = max_range_size
     output_start = len(target_vm.output)
     try:
         checker.check(program)
@@ -452,6 +458,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Stop after N evaluation steps (default: unlimited)",
     )
     parser.add_argument(
+        "--max-range-size",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="Reject range() results longer than N elements (default: 1000000)",
+    )
+    parser.add_argument(
         "source",
         nargs="?",
         help="Inline source, or a path to a source file (runs by default if the file exists); if omitted, reads stdin or starts REPL",
@@ -484,6 +497,8 @@ def main(argv: list[str] | None = None) -> int:
             interpreter.max_call_depth = args.max_call_depth
         if args.max_steps is not None:
             interpreter.max_steps = args.max_steps
+        if args.max_range_size is not None:
+            interpreter.max_range_size = args.max_range_size
         return interpreter
 
     def run_streaming(source: str, interpreter: Interpreter) -> str:
@@ -493,6 +508,7 @@ def main(argv: list[str] | None = None) -> int:
             source_name=source_name,
             base_dir=base_dir,
             max_steps=args.max_steps,
+            max_range_size=args.max_range_size,
         )
         return ""
 
@@ -508,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
                 base_dir=base_dir,
                 max_call_depth=args.max_call_depth,
                 max_steps=args.max_steps,
+                max_range_size=args.max_range_size,
             )
             return ""
         if args.run:
@@ -604,6 +621,8 @@ def main(argv: list[str] | None = None) -> int:
         vm.max_call_depth = args.max_call_depth
     if args.max_steps is not None:
         vm.max_steps = args.max_steps
+    if args.max_range_size is not None:
+        vm.max_range_size = args.max_range_size
     vm_functions: dict[str, FunctionInfo] = {}
     vm_signatures: dict[str, FunctionSignature] = {}
     explain = args.explain

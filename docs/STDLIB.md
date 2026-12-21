@@ -55,7 +55,7 @@ functions; the engine parity tests run every example on both engines.
 | `first` | `first(values: List[T]) -> T` | Fails on an empty list. |
 | `last` | `last(values: List[T]) -> T` | Fails on an empty list. |
 | `reverse` | `reverse(values: List[T]) -> List[T]` | Returns a new list; the original is unchanged. |
-| `range` | `range(stop)` / `range(start, stop)` / `range(start, stop, step)` | Returns `List[Int]`. |
+| `range` | `range(stop)` / `range(start, stop)` / `range(start, stop, step)` | Returns `List[Int]`. Rejects ranges longer than the configured maximum range size (default 1,000,000) before allocating. |
 
 ## Maps
 

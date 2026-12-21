@@ -24,8 +24,9 @@ Open <http://localhost:8000>. The page must be served over HTTP; opening
 - `app.js` owns the page and creates a Web Worker from `worker.js`. The worker
   loads Pyodide, writes the manifest into its virtual filesystem, and imports
   `swarna.playground`, so program execution never blocks the page's main thread.
-- `swarna/playground.py` runs the source with a step budget and output cap and
-  returns JSON with either the printed output or a rendered diagnostic.
+- `swarna/playground.py` runs the source with step, range-size, and output
+  budgets and returns JSON with either the printed output or a rendered
+  diagnostic.
 - The main thread enforces a wall-clock deadline for each run, bounds rendered
   output, and terminates and recreates the worker when a run exceeds its
   deadline, is cancelled, or fails. A stuck program cannot keep the page

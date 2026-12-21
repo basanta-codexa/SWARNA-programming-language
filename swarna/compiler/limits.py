@@ -6,6 +6,10 @@ programs early enough to produce a diagnostic instead of exhausting the host.
 
 import os
 
+# Default ceiling for eagerly allocated `range(...)` lists. Callers can raise or
+# lower it per engine or through `SWARNA_MAX_RANGE_SIZE` / `--max-range-size`.
+DEFAULT_MAX_RANGE_SIZE = 1_000_000
+
 
 def limit_from_env(name: str) -> int | None:
     """Return a positive integer from ``name``, or ``None`` when unset."""

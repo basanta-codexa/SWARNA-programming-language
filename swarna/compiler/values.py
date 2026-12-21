@@ -175,6 +175,38 @@ def sum_value(collection: Value, span: SourceSpan | None) -> Value:
     return sum(collection)
 
 
+def range_value(
+    start: int,
+    stop: int,
+    step: int,
+    max_size: int | None,
+    span: SourceSpan | None,
+) -> list[int]:
+    """Build a range list, rejecting oversized ranges before allocation."""
+
+    if step == 0:
+        raise SwarnaRuntimeError(
+            "`range` step must not be 0",
+            span,
+            hint="Use a non-zero step, such as `1` or `-1`.",
+        )
+    if step > 0:
+        length = 0 if start >= stop else (stop - start - 1) // step + 1
+    else:
+        length = 0 if start <= stop else (start - stop - 1) // (-step) + 1
+    if max_size is not None and length > max_size:
+        raise SwarnaRuntimeError(
+            f"Range size {length} exceeds the maximum range size of {max_size}",
+            span,
+            hint=(
+                "Use a shorter range, or raise the limit with "
+                "--max-range-size or SWARNA_MAX_RANGE_SIZE."
+            ),
+            category="runtime-limit",
+        )
+    return list(range(start, stop, step))
+
+
 def first_value(collection: Value, span: SourceSpan | None) -> Value:
     if not isinstance(collection, list):
         raise SwarnaTypeError(
