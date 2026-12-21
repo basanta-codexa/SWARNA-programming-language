@@ -36,6 +36,7 @@
               <option value="vm">Bytecode VM</option>
             </select>
           </label>
+          <button type="button" id="cancel" class="cancel" disabled>Cancel <kbd>Esc</kbd></button>
           <button type="button" id="run" class="run" disabled>Run <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
         </div>
       </div>
@@ -58,8 +59,10 @@
       <h1>See the error before you install anything.</h1>
       <p>
         This page runs the real SWARNA interpreter and bytecode VM through
-        <a href="https://pyodide.org/">Pyodide</a>, so the diagnostic below is
-        the one the command line prints.
+        <a href="https://pyodide.org/">Pyodide</a> in a Web Worker, so the
+        diagnostic below is the one the command line prints. Runs have a
+        deadline and output limit, and an unresponsive run can be cancelled or
+        restarted without freezing the page.
       </p>
       <p>
         The first example reads a CSV where one score is

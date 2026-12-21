@@ -21,10 +21,17 @@ Open <http://localhost:8000>. The page must be served over HTTP; opening
 
 - `scripts/build_playground.py` writes `swarna_sources.json`, a copy of the
   `compiler`, `runtime`, and `swarna` Python modules.
-- `app.js` loads Pyodide, writes those files into its virtual filesystem, and
-  imports `swarna.playground`.
-- `swarna/playground.py` runs the source and returns JSON with either the
-  printed output or a rendered diagnostic.
+- `app.js` owns the page and creates a Web Worker from `worker.js`. The worker
+  loads Pyodide, writes the manifest into its virtual filesystem, and imports
+  `swarna.playground`, so program execution never blocks the page's main thread.
+- `swarna/playground.py` runs the source with a step budget and output cap and
+  returns JSON with either the printed output or a rendered diagnostic.
+- The main thread enforces a wall-clock deadline for each run, bounds rendered
+  output, and terminates and recreates the worker when a run exceeds its
+  deadline, is cancelled, or fails. A stuck program cannot keep the page
+  blocked even if the interpreter cannot stop it on its own.
+- The **Cancel** button and <kbd>Esc</kbd> cancel an active run by terminating
+  and restarting the worker.
 - `examples.json` holds the programs behind the example buttons. Tests run the
   same file, so the browser and the test suite cannot drift apart.
 

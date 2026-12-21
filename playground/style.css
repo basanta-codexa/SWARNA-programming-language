@@ -187,11 +187,38 @@ button {
   cursor: progress;
 }
 
-.run kbd {
+.cancel {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0.45rem 0.85rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cancel:hover:not(:disabled) {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.cancel:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.run kbd,
+.cancel kbd {
   font-family: var(--mono);
   font-size: 0.72rem;
   padding: 0.05rem 0.3rem;
   border-radius: 4px;
+  background: rgba(28, 35, 48, 0.08);
+}
+
+.run kbd {
   background: rgba(255, 255, 255, 0.16);
 }
 

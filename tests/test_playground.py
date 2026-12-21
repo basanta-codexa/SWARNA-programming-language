@@ -6,7 +6,11 @@ import unittest
 from pathlib import Path
 
 from swarna import __version__
-from swarna.playground import run_json
+from swarna.playground import (
+    DEFAULT_MAX_OUTPUT_CHARS,
+    DEFAULT_MAX_STEPS,
+    run_json,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,17 +37,41 @@ class TestPlaygroundBundle(unittest.TestCase):
         )
 
     def test_page_assets_exist(self):
-        for name in ("index.html", "app.js", "style.css", "examples.json"):
+        for name in ("index.html", "app.js", "worker.js", "style.css", "examples.json"):
             with self.subTest(name=name):
                 self.assertTrue((PLAYGROUND / name).is_file())
 
     def test_page_loads_the_bundle_and_examples(self):
         html = (PLAYGROUND / "index.html").read_text(encoding="utf-8")
         app = (PLAYGROUND / "app.js").read_text(encoding="utf-8")
+        worker = (PLAYGROUND / "worker.js").read_text(encoding="utf-8")
         self.assertIn("app.js", html)
-        self.assertIn("swarna_sources.json", app)
         self.assertIn("examples.json", app)
-        self.assertIn("pyodide", app.lower())
+        self.assertIn("new Worker", app)
+        self.assertIn("worker.js", app)
+        self.assertIn("swarna_sources.json", worker)
+        self.assertIn("pyodide", worker.lower())
+        self.assertIn("run_json", worker)
+
+    def test_page_enforces_deadline_cancellation_and_budgets(self):
+        html = (PLAYGROUND / "index.html").read_text(encoding="utf-8")
+        app = (PLAYGROUND / "app.js").read_text(encoding="utf-8")
+        worker = (PLAYGROUND / "worker.js").read_text(encoding="utf-8")
+        self.assertEqual(DEFAULT_MAX_STEPS, 100_000)
+        self.assertEqual(DEFAULT_MAX_OUTPUT_CHARS, 50_000)
+        self.assertIn('id="cancel"', html)
+        self.assertIn("RUN_TIMEOUT_MS = 5000", app)
+        self.assertIn("MAX_STEPS = 100000", app)
+        self.assertIn("MAX_OUTPUT_CHARS = 50000", app)
+        self.assertIn("setTimeout", app)
+        self.assertIn("terminate()", app)
+        self.assertIn('event.key === "Escape"', app)
+        self.assertIn("clipOutput", app)
+        self.assertIn("DEFAULT_MAX_STEPS = 100000", worker)
+        self.assertIn("DEFAULT_MAX_OUTPUT_CHARS = 50000", worker)
+        self.assertIn("maxSteps", worker)
+        self.assertIn("maxOutputChars", worker)
+        self.assertIn("boot-error", worker)
 
 
 class TestPlaygroundExamples(unittest.TestCase):
@@ -107,6 +135,35 @@ class TestPlaygroundExamples(unittest.TestCase):
                 self.assertEqual(lines[0], "2026-12-01 to 2026-12-11 is 10 days")
                 self.assertEqual(lines[1], "11 December 2026")
                 self.assertRegex(lines[2], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_step_budget_stops_a_loop_on_both_engines(self):
+        source = "let i = 0\nwhile true { i += 1 }"
+        for engine in ("interpreter", "vm"):
+            with self.subTest(engine=engine):
+                result = json.loads(run_json(source, engine, max_steps=100))
+                self.assertFalse(result["ok"])
+                self.assertIn("Execution step limit of 100 exceeded", result["error"])
+                self.assertIn("playground.sw", result["error"])
+
+    def test_output_budget_stops_large_output_on_both_engines(self):
+        source = (
+            "let i = 0\n"
+            'while i < 20 { print("abcdefghij") i += 1 }'
+        )
+        for engine in ("interpreter", "vm"):
+            with self.subTest(engine=engine):
+                result = json.loads(
+                    run_json(source, engine, max_output_chars=50)
+                )
+                self.assertFalse(result["ok"])
+                self.assertIn(
+                    "output limit of 50 characters exceeded", result["error"]
+                )
+                exact = json.loads(
+                    run_json('print("abcdefghij")', engine, max_output_chars=10)
+                )
+                self.assertTrue(exact["ok"], exact.get("error"))
+                self.assertEqual(exact["output"], "abcdefghij")
 
     def test_examples_are_not_duplicated_in_javascript(self):
         app = (PLAYGROUND / "app.js").read_text(encoding="utf-8")

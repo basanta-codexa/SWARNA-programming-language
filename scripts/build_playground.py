@@ -2,8 +2,8 @@
 
 The browser cannot import from the repository directly, so this script writes
 ``playground/swarna_sources.json``: one JSON object mapping repository-relative
-paths to file contents. ``playground/app.js`` writes those files into Pyodide's
-virtual filesystem and imports the package from there.
+paths to file contents. ``playground/worker.js`` writes those files into
+Pyodide's virtual filesystem and imports the package from there.
 
 Run from the repository root:
 

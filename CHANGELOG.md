@@ -26,6 +26,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   the same file.
 - `print()` with no arguments is rejected by the type checker in statement form
   as it already was in expression form.
+- The browser playground now executes programs in a Web Worker with a 5-second
+  wall-clock deadline, a 100,000-step budget, and a 50,000-character output cap.
+  A run that exceeds its deadline, is cancelled with the Cancel button or
+  Escape, or crashes terminates and recreates the worker, so a stuck program
+  cannot freeze the page.
 
 ### Fixed
 - `print(1,)` with a trailing comma now parses like an ordinary function call.
