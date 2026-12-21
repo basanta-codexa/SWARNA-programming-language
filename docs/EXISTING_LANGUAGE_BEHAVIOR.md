@@ -406,7 +406,7 @@ Current built-ins:
 | `split(text, sep)` | Returns `List[String]`; empty separator rejected |
 | `append(xs, value)` | Mutates a `let` list; returns `Unit` |
 | `first(xs)` / `last(xs)` | Return first/last element; empty list is runtime error |
-| `sum(xs)` | Sums `List[Int]` or `List[Float]` |
+| `sum(xs)` | Sums `List[Int]` or `List[Float]`; unknown element type yields `Unknown` except an empty list literal (`Int`) |
 | `trim(text)` | Removes leading and trailing whitespace |
 | `replace(text, old, new)` | Replaces every occurrence of `old` |
 | `starts_with(text, prefix)` / `ends_with(text, suffix)` | Return `Bool` |

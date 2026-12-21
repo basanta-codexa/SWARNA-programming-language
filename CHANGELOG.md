@@ -29,6 +29,10 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed
 - `print(1,)` with a trailing comma now parses like an ordinary function call.
+- `sum` no longer infers `Int` when its argument has an unknown element type
+  (such as an unannotated parameter or a `List[Unknown]` value). It now returns
+  `Unknown`, while preserving the `Int` result for a direct empty list literal,
+  whose runtime result is `0`.
 - Checking a named function or method no longer leaks its local assignments or
   declarations into the surrounding checker state. Multiple functions or
   methods can now use the same local variable names, and unannotated functions

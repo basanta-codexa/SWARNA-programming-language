@@ -1914,7 +1914,16 @@ class TypeChecker:
                         "Use a List[Int] or List[Float].",
                         category="type-mismatch",
                     )
-                return Type.FLOAT if element_type is Type.FLOAT else Type.INT
+                if element_type is Type.FLOAT:
+                    return Type.FLOAT
+                if element_type is Type.INT:
+                    return Type.INT
+                if (
+                    isinstance(expr.arguments[0], ListLiteral)
+                    and not expr.arguments[0].elements
+                ):
+                    return Type.INT
+                return Type.UNKNOWN
             if expr.callee.name in ("first", "last"):
                 name = expr.callee.name
                 if len(expr.arguments) != 1:

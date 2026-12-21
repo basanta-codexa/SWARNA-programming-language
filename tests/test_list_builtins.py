@@ -4,7 +4,7 @@ from swarna.compiler.codegen.compiler import Compiler
 from swarna.compiler.diagnostics import SwarnaRuntimeError, SwarnaSemanticError
 from swarna.compiler.lexer.lexer import Lexer
 from swarna.compiler.parser.parser import Parser
-from swarna.compiler.semantic.checker import TypeChecker
+from swarna.compiler.semantic.checker import Type, TypeChecker
 from swarna.runtime.interpreter import Interpreter
 from swarna.runtime.vm import VM
 from swarna.compiler.values import format_value
@@ -112,6 +112,31 @@ class TestSum(unittest.TestCase):
         checker = TypeChecker()
         checker.check(_parse("let total = sum([1.5, 2.5])"))
         self.assertEqual(checker.env["total"].type.label, "Float")
+
+    def test_checker_returns_int_for_empty_list_literal(self):
+        checker = TypeChecker()
+        checker.check(_parse("let total = sum([])"))
+        self.assertIs(checker.env["total"].type, Type.INT)
+
+    def test_checker_returns_unknown_for_empty_list_variable(self):
+        checker = TypeChecker()
+        checker.check(_parse("let values = [] let total = sum(values)"))
+        self.assertIs(checker.env["total"].type, Type.UNKNOWN)
+
+    def test_checker_returns_unknown_for_unannotated_parameter(self):
+        checker = TypeChecker()
+        checker.check(_parse("fn total(values) { return sum(values) }"))
+        self.assertIs(checker.functions["total"].return_type, Type.UNKNOWN)
+
+    def test_checker_returns_unknown_for_list_of_unknown_elements(self):
+        checker = TypeChecker()
+        checker.check(
+            _parse(
+                "fn wrap(value) { return [value] } "
+                "let total = sum(wrap(1))"
+            )
+        )
+        self.assertIs(checker.env["total"].type, Type.UNKNOWN)
 
     def test_sum_ints(self):
         self._assert_both("print(sum([1, 2, 3]))", ["6"])

@@ -45,7 +45,7 @@ functions; the engine parity tests run every example on both engines.
 | `int` | `int(value) -> Int` | Converts a Bool, number, or numeric String to Int. |
 | `float` | `float(value) -> Float` | Converts a Bool, number, or numeric String to Float. |
 | `str` | `str(value) -> String` | Renders any value as text. |
-| `sum` | `sum(values: List[Int] \| List[Float])` | Total of a numeric list; returns Int or Float to match. |
+| `sum` | `sum(values: List[Int] \| List[Float])` | Total of a numeric list; returns Int or Float to match. Returns Unknown when the list's element type is unknown (`Unknown`), except for a direct empty list literal, which is Int. |
 
 ## Lists
 
