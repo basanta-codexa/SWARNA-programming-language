@@ -8,6 +8,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Changed
+- The release workflow now scopes `contents: write` to the final release job,
+  gives build jobs read-only permissions with persisted checkout credentials
+  disabled, and pins GitHub Actions to full commit SHAs across workflows.
+  Release artifacts are checksummed and receive SLSA build provenance
+  attestations in a separate job before publishing, and the attestation bundle
+  is included with the release assets.
 - The compiler and runtime are now namespaced as `swarna.compiler` and
   `swarna.runtime`. Wheel and source installs no longer provide top-level
   `compiler` or `runtime` modules. This is an import-layout change; language
