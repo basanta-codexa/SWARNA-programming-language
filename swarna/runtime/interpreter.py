@@ -944,7 +944,7 @@ class Interpreter:
             if step == 0:
                 raise SwarnaRuntimeError(
                     "`range` step must not be 0",
-                    expr.arguments[2].span if arg_count == 3 else expr.span,
+                    expr.span,
                     hint="Use a non-zero step, such as `1` or `-1`.",
                 )
             return range_value(

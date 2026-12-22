@@ -874,13 +874,13 @@ class Compiler:
                 if len(expr.arguments) != 1:
                     raise RuntimeError("`int` expects exactly one argument")
                 self.compile_expression(expr.arguments[0])
-                self.emit(Op.TO_INT, span=expr.span)
+                self.emit(Op.TO_INT, span=expr.arguments[0].span)
                 return
             if expr.callee.name == "float":
                 if len(expr.arguments) != 1:
                     raise RuntimeError("`float` expects exactly one argument")
                 self.compile_expression(expr.arguments[0])
-                self.emit(Op.TO_FLOAT, span=expr.span)
+                self.emit(Op.TO_FLOAT, span=expr.arguments[0].span)
                 return
             if expr.callee.name == "str":
                 if len(expr.arguments) != 1:
@@ -939,7 +939,7 @@ class Compiler:
                 if len(expr.arguments) != 1:
                     raise RuntimeError("`read_file` expects exactly one argument")
                 self.compile_expression(expr.arguments[0])
-                self.emit(Op.READ_FILE, span=expr.span)
+                self.emit(Op.READ_FILE, span=expr.arguments[0].span)
                 return
             if expr.callee.name == "read_csv":
                 if len(expr.arguments) != 2:
@@ -950,7 +950,7 @@ class Compiler:
                 except CsvSchemaError as error:
                     raise RuntimeError(error.message) from None
                 schema = tuple((column.name, column.type_name) for column in columns)
-                self.emit(Op.READ_CSV, schema, expr.span)
+                self.emit(Op.READ_CSV, schema, expr.arguments[0].span)
                 return
             for argument in expr.arguments:
                 self.compile_expression(argument)
