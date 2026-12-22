@@ -307,8 +307,15 @@ def _raise(
 
 
 class ModuleResolver:
-    def __init__(self, base_dir: Path):
+    def __init__(
+        self,
+        base_dir: Path,
+        known_structs: set[str] | None = None,
+        known_enums: set[str] | None = None,
+    ):
         self.base_dir = Path(base_dir)
+        self.known_structs = set(known_structs or ())
+        self.known_enums = set(known_enums or ())
         self.modules: dict[str, LoadedModule] = {}
         self.order: list[LoadedModule] = []
         self.stack: list[str] = []
@@ -383,6 +390,9 @@ class ModuleResolver:
             enum_names = {
                 imported for imported, kind in seeds.items() if kind == "enum"
             }
+            if is_entry:
+                struct_names.update(self.known_structs)
+                enum_names.update(self.known_enums)
             try:
                 program = Parser(
                     Lexer(source, source_name),
@@ -585,6 +595,8 @@ def resolve_source(
     source_name: str | None = None,
     base_dir: str | Path | None = None,
     entry_name: str | None = None,
+    known_structs: set[str] | None = None,
+    known_enums: set[str] | None = None,
 ) -> ResolvedProgram:
     """Resolve imports and return one merged program plus its source map."""
 
@@ -592,7 +604,11 @@ def resolve_source(
         base_dir = Path.cwd()
     if entry_name is None:
         entry_name = Path(source_name).stem if source_name else "__main__"
-    resolver = ModuleResolver(Path(base_dir))
+    resolver = ModuleResolver(
+        Path(base_dir),
+        known_structs=known_structs,
+        known_enums=known_enums,
+    )
     entry = resolver.load_entry(source, source_name, entry_name)
     program = resolver.merge(entry)
     return ResolvedProgram(

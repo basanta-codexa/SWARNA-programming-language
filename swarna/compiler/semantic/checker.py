@@ -54,7 +54,14 @@ from swarna.compiler.ast.nodes import (
 from swarna.compiler.builtins import BUILTIN_ENUM_NAMES, BUILTIN_NAMES, JSON_ENUM_NAME, SHARED_BUILTINS
 from swarna.compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from swarna.compiler.diagnostics import DiagnosticCode, SourceSpan, SwarnaSemanticError, display_name
-from swarna.compiler.values import UNIT, FunctionValue, format_literal
+from swarna.compiler.values import (
+    UNIT,
+    Cell,
+    EnumValue,
+    FunctionValue,
+    StructValue,
+    format_literal,
+)
 
 
 @dataclass(frozen=True)
@@ -178,16 +185,10 @@ def common_element_type(left: Type, right: Type) -> Type | None:
 def annotation_for_type(type: Type) -> TypeAnnotation:
     """Describe an inferred type using the same shape as an annotation."""
 
-    if type.is_list:
-        return TypeAnnotation("List", [annotation_for_type(type.element_type)])
-    if type.is_map:
+    if type.arguments:
         return TypeAnnotation(
-            "Map",
-            [annotation_for_type(type.key_type), annotation_for_type(type.value_type)],
-        )
-    if type.is_function:
-        return TypeAnnotation(
-            "Function", [annotation_for_type(argument) for argument in type.arguments]
+            type.name,
+            [annotation_for_type(argument) for argument in type.arguments],
         )
     return TypeAnnotation(type.name, [])
 
@@ -201,7 +202,10 @@ def is_scalar_type(type: Type) -> bool:
     return type is Type.INT or type is Type.FLOAT or type is Type.STRING or type is Type.BOOL
 
 
-def type_from_annotation(annotation: TypeAnnotation) -> Type:
+def type_from_annotation(
+    annotation: TypeAnnotation,
+    type_variables: tuple[str, ...] | set[str] = (),
+) -> Type:
     """Convert a validated annotation to a type, without raising diagnostics."""
 
     scalars = {
@@ -215,22 +219,39 @@ def type_from_annotation(annotation: TypeAnnotation) -> Type:
     if scalar is not None:
         return scalar
     if annotation.name == "List" and len(annotation.arguments) == 1:
-        return Type.list_of(type_from_annotation(annotation.arguments[0]))
+        return Type.list_of(
+            type_from_annotation(annotation.arguments[0], type_variables)
+        )
     if annotation.name == "Map" and len(annotation.arguments) == 2:
         return Type.map_of(
-            type_from_annotation(annotation.arguments[0]),
-            type_from_annotation(annotation.arguments[1]),
+            type_from_annotation(annotation.arguments[0], type_variables),
+            type_from_annotation(annotation.arguments[1], type_variables),
         )
     if annotation.name == "Function" and annotation.arguments:
         return Type.function_of(
-            *(type_from_annotation(argument) for argument in annotation.arguments)
+            *(
+                type_from_annotation(argument, type_variables)
+                for argument in annotation.arguments
+            )
         )
-    return Type.UNKNOWN
+    if annotation.name in type_variables and not annotation.arguments:
+        return Type(annotation.name, is_variable=True)
+    if annotation.arguments:
+        return Type(
+            annotation.name,
+            tuple(
+                type_from_annotation(argument, type_variables)
+                for argument in annotation.arguments
+            ),
+        )
+    return Type(annotation.name)
 
 
 def type_of_value(value: object) -> Type:
     """Infer the static type of a value already held by the interpreter."""
 
+    if isinstance(value, Cell):
+        return type_of_value(value.value)
     if value is UNIT:
         return Type.UNIT
     if type(value) is bool:
@@ -241,6 +262,16 @@ def type_of_value(value: object) -> Type:
         return Type.FLOAT
     if type(value) is str:
         return Type.STRING
+    if isinstance(value, StructValue):
+        return Type(
+            value.name,
+            tuple(
+                type_from_annotation(argument)
+                for argument in value.type_arguments
+            ),
+        )
+    if isinstance(value, EnumValue):
+        return Type(value.enum_name)
     if isinstance(value, list):
         element_type = Type.UNKNOWN
         for item in value:
@@ -344,7 +375,13 @@ class TypeChecker:
         saved_env = dict(self.env)
         saved_functions = dict(self.functions)
         saved_structs = {name: dict(fields) for name, fields in self.structs.items()}
+        saved_struct_type_parameters = dict(self.struct_type_parameters)
         saved_enums = {name: dict(variants) for name, variants in self.enums.items()}
+        saved_methods = {
+            name: dict(methods) for name, methods in self.methods.items()
+        }
+        saved_generic_instantiations = dict(self.generic_instantiations)
+        saved_generic_call_targets = dict(self.generic_call_targets)
         self.loop_depth = 0
         self.function_depth = 0
         self.current_return_type = None
@@ -353,8 +390,6 @@ class TypeChecker:
         self.expression_types = {}
         self.declared_names = set()
         self.captured_const_names = set()
-        self.struct_type_parameters = {}
-        self.methods = {}
         self.self_type = None
         self.type_variables = set()
         self.generic_instantiations = {}
@@ -395,18 +430,50 @@ class TypeChecker:
                     if isinstance(stmt, ImplDeclaration):
                         recover(lambda stmt=stmt: self.check_impl(stmt))
         except SwarnaSemanticError:
-            self.env = saved_env
-            self.functions = saved_functions
-            self.structs = saved_structs
-            self.enums = saved_enums
+            self._restore_run_state(
+                saved_env,
+                saved_functions,
+                saved_structs,
+                saved_struct_type_parameters,
+                saved_enums,
+                saved_methods,
+                saved_generic_instantiations,
+                saved_generic_call_targets,
+            )
             raise
 
         if errors:
-            self.env = saved_env
-            self.functions = saved_functions
-            self.structs = saved_structs
-            self.enums = saved_enums
+            self._restore_run_state(
+                saved_env,
+                saved_functions,
+                saved_structs,
+                saved_struct_type_parameters,
+                saved_enums,
+                saved_methods,
+                saved_generic_instantiations,
+                saved_generic_call_targets,
+            )
         return errors
+
+    def _restore_run_state(
+        self,
+        env: dict[str, Binding],
+        functions: dict[str, FunctionSignature],
+        structs: dict[str, dict[str, Type]],
+        struct_type_parameters: dict[str, tuple[str, ...]],
+        enums: dict[str, dict[str, Type | None]],
+        methods: dict[str, dict[str, FunctionSignature]],
+        generic_instantiations: dict[int, tuple[Type, ...]],
+        generic_call_targets: dict[int, str],
+    ) -> None:
+        self.env = env
+        self.functions = functions
+        self.structs = structs
+        self.struct_type_parameters = struct_type_parameters
+        self.enums = enums
+        self.methods = methods
+        self.generic_instantiations = generic_instantiations
+        self.generic_call_targets = generic_call_targets
 
     def _register_enum_names(self, program: Program) -> None:
         for stmt in program.statements:
@@ -562,6 +629,7 @@ class TypeChecker:
             )
 
     def _declare_methods(self, program: Program) -> None:
+        declared_this_run: set[tuple[str, str]] = set()
         for stmt in program.statements:
             if not isinstance(stmt, ImplDeclaration):
                 continue
@@ -576,13 +644,14 @@ class TypeChecker:
             table = self.methods.setdefault(type_name, {})
             for method in stmt.methods:
                 name = method.name.name
-                if name in table:
+                if (type_name, name) in declared_this_run:
                     self._error(
                         f"Duplicate method '{name}' for type '{type_name}'",
                         method.name.span,
                         "Give each method a unique name for its type.",
                         category="duplicate-method",
                     )
+                declared_this_run.add((type_name, name))
                 if not method.parameters or method.parameters[0].name.name != "self":
                     self._error(
                         f"Method '{name}' must declare 'self' as its first parameter",

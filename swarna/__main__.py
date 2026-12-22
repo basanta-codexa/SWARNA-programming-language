@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from swarna.compiler.bytecode.program import CompiledProgram, FunctionInfo
-from swarna.compiler.codegen.compiler import Compiler
+from swarna.compiler.codegen.compiler import Compiler, GenericFunctionTemplate
 from swarna.compiler.diagnostics import (
     DiagnosticError,
     SwarnaSemanticErrorGroup,
@@ -155,42 +155,80 @@ def _expand_aliases(argv: list[str]) -> list[str]:
     return argv
 
 
-def _bindings_from_env(env: dict, constants) -> dict[str, Binding]:
-    def is_constant(name: str) -> bool:
-        if isinstance(constants, dict):
-            return constants.get(name, False)
-        return name in constants
+def _is_constant(constants, name: str) -> bool:
+    if isinstance(constants, dict):
+        return constants.get(name, False)
+    return name in constants
 
+
+def _bindings_from_env(env: dict, constants) -> dict[str, Binding]:
     return {
-        name: Binding(type_of_value(value), constant=is_constant(name))
+        name: Binding(type_of_value(value), constant=_is_constant(constants, name))
         for name, value in env.items()
     }
+
+
+def _sync_checker_env(checker: TypeChecker, env: dict, constants) -> None:
+    """Mirror runtime bindings into a persistent checker.
+
+    Existing checker bindings keep their static type (so an empty list or a
+    generic struct does not lose its inferred arguments), while bindings that
+    never reached the runtime are dropped so a failed submission cannot leave
+    phantom names behind.
+    """
+
+    synced: dict[str, Binding] = {}
+    for name, value in env.items():
+        existing = checker.env.get(name)
+        constant = _is_constant(constants, name)
+        if existing is not None:
+            synced[name] = Binding(
+                existing.type, constant=constant, span=existing.span
+            )
+        else:
+            synced[name] = Binding(type_of_value(value), constant=constant)
+    checker.env = synced
 
 
 def _bindings_from_interpreter(interpreter: Interpreter) -> dict[str, Binding]:
     return _bindings_from_env(interpreter.env, interpreter.constant)
 
 
+def _signature_from_function(
+    name: str,
+    function,
+    type_parameters: tuple[str, ...] = (),
+) -> FunctionSignature:
+    annotations = function.parameter_annotations
+    if len(annotations) != len(function.parameters):
+        annotations = tuple(None for _ in function.parameters)
+    parameters = tuple(
+        type_from_annotation(annotation, type_parameters)
+        if annotation is not None
+        else Type.UNKNOWN
+        for annotation in annotations
+    )
+    return_type = (
+        type_from_annotation(function.return_annotation, type_parameters)
+        if function.return_annotation is not None
+        else None
+    )
+    return FunctionSignature(
+        name=name,
+        parameters=parameters,
+        return_type=return_type,
+        span=function.span,
+        type_parameters=type_parameters,
+    )
+
+
 def _functions_from_interpreter(interpreter: Interpreter) -> dict[str, FunctionSignature]:
     signatures: dict[str, FunctionSignature] = {}
     for name, function in interpreter.functions.items():
-        annotations = function.parameter_annotations
-        if len(annotations) != len(function.parameters):
-            annotations = tuple(None for _ in function.parameters)
-        parameters = tuple(
-            type_from_annotation(annotation) if annotation is not None else Type.UNKNOWN
-            for annotation in annotations
-        )
-        return_type = (
-            type_from_annotation(function.return_annotation)
-            if function.return_annotation is not None
-            else None
-        )
-        signatures[name] = FunctionSignature(
-            name=name,
-            parameters=parameters,
-            return_type=return_type,
-            span=function.span,
+        signatures[name] = _signature_from_function(name, function)
+    for name, (type_parameters, template) in interpreter.generic_functions.items():
+        signatures[name] = _signature_from_function(
+            name, template, tuple(type_parameters)
         )
     return signatures
 
@@ -200,25 +238,38 @@ def run_source(
     interpreter: Interpreter | None = None,
     function_signatures: dict[str, FunctionSignature] | None = None,
     *,
+    checker: TypeChecker | None = None,
     source_name: str | None = None,
     base_dir=None,
     max_steps: int | None = None,
     max_range_size: int | None = None,
 ) -> str:
-    resolved = resolve_source(
-        source, source_name=source_name, base_dir=base_dir
-    )
-    program = resolved.program
     if interpreter is None:
         interpreter = Interpreter()
     if max_steps is not None:
         interpreter.max_steps = max_steps
     if max_range_size is not None:
         interpreter.max_range_size = max_range_size
-    functions = _functions_from_interpreter(interpreter)
-    if function_signatures is not None:
-        functions.update(function_signatures)
-    checker = TypeChecker(_bindings_from_interpreter(interpreter), functions)
+    if checker is None:
+        functions = _functions_from_interpreter(interpreter)
+        if function_signatures is not None:
+            functions.update(function_signatures)
+        checker = TypeChecker(_bindings_from_interpreter(interpreter), functions)
+    else:
+        _sync_checker_env(checker, interpreter.env, interpreter.constant)
+        for name, signature in _functions_from_interpreter(interpreter).items():
+            checker.functions.setdefault(name, signature)
+        if function_signatures is not None:
+            for name, signature in function_signatures.items():
+                checker.functions.setdefault(name, signature)
+    resolved = resolve_source(
+        source,
+        source_name=source_name,
+        base_dir=base_dir,
+        known_structs=set(checker.structs),
+        known_enums=set(checker.enums),
+    )
+    program = resolved.program
     output_start = len(interpreter.output)
     try:
         checker.check(program)
@@ -241,6 +292,8 @@ def run_vm_source(
     functions: dict[str, FunctionInfo] | None = None,
     function_signatures: dict[str, FunctionSignature] | None = None,
     *,
+    checker: TypeChecker | None = None,
+    generic_functions: dict[str, GenericFunctionTemplate] | None = None,
     source_name: str | None = None,
     base_dir=None,
     max_call_depth: int | None = None,
@@ -249,12 +302,6 @@ def run_vm_source(
 ) -> str:
     """Run source on the VM, optionally preserving state across calls."""
 
-    resolved = resolve_source(
-        source, source_name=source_name, base_dir=base_dir
-    )
-    program = resolved.program
-    initial_bindings = _bindings_from_env(vm.env, vm.constant) if vm is not None else {}
-    checker = TypeChecker(initial_bindings, dict(function_signatures or {}))
     target_vm = vm if vm is not None else VM()
     target_vm.print_hook = print_hook
     if max_call_depth is not None:
@@ -263,6 +310,24 @@ def run_vm_source(
         target_vm.max_steps = max_steps
     if max_range_size is not None:
         target_vm.max_range_size = max_range_size
+    if checker is None:
+        initial_bindings = (
+            _bindings_from_env(vm.env, vm.constant) if vm is not None else {}
+        )
+        checker = TypeChecker(initial_bindings, dict(function_signatures or {}))
+    else:
+        _sync_checker_env(checker, target_vm.env, target_vm.constant)
+        if function_signatures is not None:
+            for name, signature in function_signatures.items():
+                checker.functions.setdefault(name, signature)
+    resolved = resolve_source(
+        source,
+        source_name=source_name,
+        base_dir=base_dir,
+        known_structs=set(checker.structs),
+        known_enums=set(checker.enums),
+    )
+    program = resolved.program
     output_start = len(target_vm.output)
     try:
         checker.check(program)
@@ -270,11 +335,16 @@ def run_vm_source(
             function_signatures.clear()
             function_signatures.update(checker.functions)
 
-        compiled = Compiler(
+        compiler = Compiler(
             checker.expression_types,
             checker.generic_instantiations,
             checker.generic_call_targets,
-        ).compile(program)
+            generic_declarations=generic_functions,
+        )
+        compiled = compiler.compile(program)
+        if generic_functions is not None:
+            generic_functions.clear()
+            generic_functions.update(compiler.generic_declarations)
         all_functions = dict(functions or {})
         all_functions.update(compiled.functions)
         if functions is not None:
@@ -616,6 +686,7 @@ def main(argv: list[str] | None = None) -> int:
 
     interpreter = cli_interpreter()
     function_signatures: dict[str, FunctionSignature] = {}
+    interpreter_checker = TypeChecker()
     vm = VM()
     if args.max_call_depth is not None:
         vm.max_call_depth = args.max_call_depth
@@ -625,6 +696,8 @@ def main(argv: list[str] | None = None) -> int:
         vm.max_range_size = args.max_range_size
     vm_functions: dict[str, FunctionInfo] = {}
     vm_signatures: dict[str, FunctionSignature] = {}
+    vm_checker = TypeChecker()
+    vm_generic_functions: dict[str, GenericFunctionTemplate] = {}
     explain = args.explain
     print(
         "SWARNA (minimal) — enter a line, :lex/:parse/:bytecode/:run/:vm prefixes optional, "
@@ -664,9 +737,22 @@ def main(argv: list[str] | None = None) -> int:
             elif action == "bytecode":
                 print(emit_bytecode_source(source))
             elif action == "run":
-                run_source(source, interpreter, function_signatures)
+                run_source(
+                    source,
+                    interpreter,
+                    function_signatures,
+                    checker=interpreter_checker,
+                )
             elif action == "vm":
-                run_vm_source(source, stream, vm, vm_functions, vm_signatures)
+                run_vm_source(
+                    source,
+                    stream,
+                    vm,
+                    vm_functions,
+                    vm_signatures,
+                    checker=vm_checker,
+                    generic_functions=vm_generic_functions,
+                )
             else:
                 print(lex_source(source))
         except DiagnosticError as e:

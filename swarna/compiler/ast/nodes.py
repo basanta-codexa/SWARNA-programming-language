@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 
 from swarna.compiler.diagnostics import SourceSpan
@@ -338,3 +339,36 @@ Statement = LetStatement | ImportStatement | AssignmentStatement | IndexAssignme
 class Program:
     statements: list[Statement]
     span: SourceSpan | None = field(default=None, compare=False, repr=False)
+
+
+def collect_ast_ids(node: object) -> set[int]:
+    """Return the ids of all AST dataclasses reachable from ``node``.
+
+    Checker metadata (inferred types and generic instantiation maps) is keyed
+    by object id. Keeping only the entries whose ids occur inside a persisted
+    generic declaration lets the VM carry declarations across REPL submissions
+    without holding stale ids from unrelated ASTs.
+    """
+
+    ids: set[int] = set()
+    stack: list[object] = [node]
+    while stack:
+        item = stack.pop()
+        if item is None or isinstance(item, (str, bytes, int, float, bool)):
+            continue
+        if isinstance(item, dict):
+            stack.extend(item.values())
+            continue
+        if isinstance(item, (list, tuple, set, frozenset)):
+            stack.extend(item)
+            continue
+        if dataclasses.is_dataclass(item):
+            marker = id(item)
+            if marker in ids:
+                continue
+            ids.add(marker)
+            for ast_field in dataclasses.fields(item):
+                if ast_field.name == "span":
+                    continue
+                stack.append(getattr(item, ast_field.name))
+    return ids

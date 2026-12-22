@@ -208,8 +208,10 @@ useful for multi-line programs:
 printf 'let score = 42\nprint(if score >= 50 { "pass" } else { "fail" })\n' | swarna --run
 ```
 
-Bindings, function declarations, and other definitions persist between lines in
-the REPL.
+Bindings, `const` state, functions (including generic functions and inferred
+return types), structs, enums, and `impl` methods persist between lines in the
+REPL in both interpreter and VM modes. A failed submission leaves earlier state
+intact.
 
 ## Examples
 

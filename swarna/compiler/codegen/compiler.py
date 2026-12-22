@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from swarna.compiler.ast.nodes import (
@@ -48,6 +48,7 @@ from swarna.compiler.ast.nodes import (
     VariantPattern,
     WhileStatement,
     WildcardPattern,
+    collect_ast_ids,
 )
 from swarna.compiler.builtins import SHARED_BUILTINS
 from swarna.compiler.bytecode.instructions import Instruction, Op
@@ -58,16 +59,35 @@ from swarna.compiler.semantic.checker import annotation_for_type
 from swarna.compiler.values import UNIT, annotation_has_float, annotation_is_float
 
 
+@dataclass(frozen=True)
+class GenericFunctionTemplate:
+    """A generic function declaration plus the checker metadata it needs.
+
+    The REPL keeps templates across submissions. The metadata maps are
+    filtered to the declaration's AST ids so later compilations can
+    instantiate the body without retaining unrelated historical entries.
+    """
+
+    declaration: FunctionDeclaration
+    ast_ids: frozenset[int]
+    inferred_types: dict[int, TypeAnnotation]
+    generic_instantiations: dict[int, tuple[Any, ...]]
+    generic_call_targets: dict[int, str]
+
+
 class Compiler:
     def __init__(
         self,
         inferred_types: dict[int, TypeAnnotation] | None = None,
         generic_instantiations: dict[int, tuple[Any, ...]] | None = None,
         generic_call_targets: dict[int, str] | None = None,
+        *,
+        generic_declarations: dict[str, GenericFunctionTemplate] | None = None,
     ) -> None:
         self.inferred_types = inferred_types or {}
         self.generic_instantiations = generic_instantiations or {}
         self.generic_call_targets = generic_call_targets or {}
+        self.generic_declarations = dict(generic_declarations or {})
         self.instructions: list[Instruction] = []
         self.functions: dict[str, FunctionInfo] = {}
         self.loop_stack: list[tuple[list[int], int, int, int]] = []
@@ -86,7 +106,29 @@ class Compiler:
         self.anonymous_count = 0
         for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
-                if not stmt.type_parameters:
+                if stmt.type_parameters:
+                    ast_ids = collect_ast_ids(stmt)
+                    self.generic_declarations[stmt.name.name] = GenericFunctionTemplate(
+                        declaration=stmt,
+                        ast_ids=frozenset(ast_ids),
+                        inferred_types={
+                            key: value
+                            for key, value in self.inferred_types.items()
+                            if key in ast_ids
+                        },
+                        generic_instantiations={
+                            key: value
+                            for key, value in self.generic_instantiations.items()
+                            if key in ast_ids
+                        },
+                        generic_call_targets={
+                            key: value
+                            for key, value in self.generic_call_targets.items()
+                            if key in ast_ids
+                        },
+                    )
+                else:
+                    self.generic_declarations.pop(stmt.name.name, None)
                     self.compile_function(stmt)
             elif isinstance(stmt, ImplDeclaration):
                 self.compile_impl(stmt)
@@ -140,47 +182,122 @@ class Compiler:
         ]
         return f"@generic:{name}:{':'.join(labels)}"
 
+    def _compile_generic_instance(
+        self,
+        template: GenericFunctionTemplate,
+        name: str,
+        resolved: tuple[TypeAnnotation, ...],
+        substitution: dict[str, TypeAnnotation],
+    ) -> None:
+        declaration = template.declaration
+        synthetic = replace(
+            declaration,
+            name=Identifier(
+                self._generic_function_name(name, resolved),
+                span=declaration.name.span,
+            ),
+            parameters=[
+                replace(
+                    parameter,
+                    type_name=self._instantiate_annotation(
+                        parameter.type_name, substitution
+                    ),
+                )
+                for parameter in declaration.parameters
+            ],
+            return_type=self._instantiate_annotation(
+                declaration.return_type, substitution
+            ),
+            type_parameters=(),
+            span=declaration.span,
+        )
+        instantiated_inferred: dict[int, TypeAnnotation] = {}
+        for expr_id, annotation in template.inferred_types.items():
+            instantiated = self._instantiate_annotation(annotation, substitution)
+            if instantiated is not None:
+                instantiated_inferred[expr_id] = instantiated
+        instantiated_generic: dict[int, tuple[Any, ...]] = {}
+        for call_id, resolved_call in template.generic_instantiations.items():
+            values = []
+            for value in self._instantiation_annotations(resolved_call):
+                instantiated = self._instantiate_annotation(value, substitution)
+                if instantiated is not None:
+                    values.append(instantiated)
+            instantiated_generic[call_id] = tuple(values)
+        saved_inferred = self.inferred_types
+        saved_generic = self.generic_instantiations
+        saved_targets = self.generic_call_targets
+        self.inferred_types = {**saved_inferred, **instantiated_inferred}
+        self.generic_instantiations = {**saved_generic, **instantiated_generic}
+        self.generic_call_targets = {
+            **saved_targets,
+            **template.generic_call_targets,
+        }
+        try:
+            self.compile_function(synthetic)
+        finally:
+            self.inferred_types = saved_inferred
+            self.generic_instantiations = saved_generic
+            self.generic_call_targets = saved_targets
+
     def _register_generic_instantiations(self, program: Program) -> None:
-        targets: dict[str, set[tuple[Any, ...]]] = {}
+        template_ids: set[int] = set()
+        for stmt in program.statements:
+            if isinstance(stmt, FunctionDeclaration) and stmt.type_parameters:
+                template = self.generic_declarations.get(stmt.name.name)
+                if template is not None:
+                    template_ids.update(template.ast_ids)
+        initial: dict[str, set[tuple[Any, ...]]] = {}
         for call_id, resolved in self.generic_instantiations.items():
+            if call_id in template_ids:
+                continue
             name = self.generic_call_targets.get(call_id)
             if name is not None:
-                targets.setdefault(name, set()).add(tuple(resolved))
-        for stmt in program.statements:
-            if not isinstance(stmt, FunctionDeclaration) or not stmt.type_parameters:
-                continue
+                initial.setdefault(name, set()).add(tuple(resolved))
+        pending: list[tuple[str, tuple[TypeAnnotation, ...]]] = []
+        scheduled: set[tuple[str, tuple[str, ...]]] = set()
+
+        def enqueue(name: str, resolved: tuple[Any, ...]) -> None:
+            annotations = tuple(self._instantiation_annotations(resolved))
+            key = (
+                name,
+                tuple(self._annotation_label(annotation) for annotation in annotations),
+            )
+            if key in scheduled:
+                return
+            scheduled.add(key)
+            pending.append((name, annotations))
+
+        for name in sorted(initial):
             for resolved in sorted(
-                targets.get(stmt.name.name, ()),
+                initial[name],
                 key=lambda types: tuple(
                     self._annotation_label(annotation)
                     for annotation in self._instantiation_annotations(types)
                 ),
             ):
-                substitution = dict(
-                    zip(stmt.type_parameters, self._instantiation_annotations(resolved))
-                )
-                synthetic = replace(
-                    stmt,
-                    name=Identifier(
-                        self._generic_function_name(stmt.name.name, resolved),
-                        span=stmt.name.span,
-                    ),
-                    parameters=[
-                        replace(
-                            parameter,
-                            type_name=self._instantiate_annotation(
-                                parameter.type_name, substitution
-                            ),
-                        )
-                        for parameter in stmt.parameters
-                    ],
-                    return_type=self._instantiate_annotation(
-                        stmt.return_type, substitution
-                    ),
-                    type_parameters=(),
-                    span=stmt.span,
-                )
-                self.compile_function(synthetic)
+                enqueue(name, resolved)
+
+        while pending:
+            name, annotations = pending.pop(0)
+            template = self.generic_declarations.get(name)
+            if template is None:
+                continue
+            declaration = template.declaration
+            substitution = dict(zip(declaration.type_parameters, annotations))
+            for call_id, resolved in template.generic_instantiations.items():
+                target = template.generic_call_targets.get(call_id)
+                if target is None:
+                    continue
+                instantiated = []
+                for value in self._instantiation_annotations(resolved):
+                    annotation = self._instantiate_annotation(value, substitution)
+                    if annotation is not None:
+                        instantiated.append(annotation)
+                enqueue(target, tuple(instantiated))
+            self._compile_generic_instance(
+                template, name, annotations, substitution
+            )
 
     def compile_function(self, stmt: FunctionDeclaration) -> None:
         name = stmt.name.name
@@ -593,9 +710,21 @@ class Compiler:
         if isinstance(expr, StructConstruction):
             for _, value in expr.fields:
                 self.compile_expression(value)
+            annotation = self.inferred_types.get(id(expr))
+            type_arguments = (
+                tuple(annotation.arguments)
+                if annotation is not None and annotation.name == expr.name.name
+                else ()
+            )
+            arg: tuple[Any, ...] = (
+                expr.name.name,
+                tuple(field.name for field, _ in expr.fields),
+            )
+            if type_arguments:
+                arg = (*arg, type_arguments)
             self.emit(
                 Op.STRUCT_NEW,
-                (expr.name.name, tuple(field.name for field, _ in expr.fields)),
+                arg,
                 expr.span,
             )
             return

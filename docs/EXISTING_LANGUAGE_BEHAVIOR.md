@@ -47,8 +47,9 @@ Both execution backends are available:
 - `python -m swarna --vm ...` uses the bytecode VM.
 
 Both engines share the same lexer, parser, checker, and printed-output
-semantics. A persistent REPL is available in both modes; bindings and function
-declarations survive across lines.
+semantics. A persistent REPL is available in both modes; bindings, `const`
+state, functions, generic functions, structs, enums, and `impl` methods survive
+across lines, and failed submissions leave earlier state intact.
 
 ## 3. Lexical syntax
 

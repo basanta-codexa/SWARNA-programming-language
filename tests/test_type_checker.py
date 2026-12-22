@@ -1,9 +1,11 @@
 import unittest
 
+from swarna.compiler.ast.nodes import TypeAnnotation
 from swarna.compiler.diagnostics import SourceSpan, SwarnaSemanticError
 from swarna.compiler.lexer.lexer import Lexer
 from swarna.compiler.parser.parser import Parser
-from swarna.compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_of_value
+from swarna.compiler.semantic.checker import Binding, FunctionSignature, Type, TypeChecker, type_from_annotation, type_of_value
+from swarna.compiler.values import Cell, EnumValue, StructValue
 
 
 def check(
@@ -1004,6 +1006,55 @@ class TestInitialBindings(unittest.TestCase):
         self.assertEqual(type_of_value([]), Type.list_of(Type.UNKNOWN))
         self.assertEqual(type_of_value([1, 2.5]), Type.list_of(Type.FLOAT))
         self.assertEqual(type_of_value([1, "a"]), Type.list_of(Type.UNKNOWN))
+
+    def test_type_from_annotation_recovers_custom_and_generic_types(self):
+        self.assertEqual(
+            type_from_annotation(TypeAnnotation("Point", [])), Type("Point")
+        )
+        self.assertEqual(
+            type_from_annotation(
+                TypeAnnotation("Box", [TypeAnnotation("Int", [])])
+            ),
+            Type("Box", (Type.INT,)),
+        )
+        self.assertEqual(
+            type_from_annotation(TypeAnnotation("T", []), ("T",)),
+            Type("T", is_variable=True),
+        )
+
+    def test_type_of_value_recovers_struct_type(self):
+        value = StructValue("Point", {"x": 1})
+        self.assertEqual(type_of_value(value), Type("Point"))
+
+    def test_type_of_value_recovers_generic_struct_type_arguments(self):
+        value = StructValue(
+            "Box",
+            {"value": 1},
+            (TypeAnnotation("Int", []),),
+        )
+        self.assertEqual(type_of_value(value), Type("Box", (Type.INT,)))
+
+    def test_type_of_value_recovers_nested_generic_struct_arguments(self):
+        inner = TypeAnnotation("Int", [])
+        value = StructValue(
+            "Box",
+            {"value": [1]},
+            (TypeAnnotation("List", [inner]),),
+        )
+        self.assertEqual(
+            type_of_value(value), Type("Box", (Type.list_of(Type.INT),))
+        )
+
+    def test_type_of_value_recovers_enum_type(self):
+        value = EnumValue("Status", "Failed", "boom")
+        self.assertEqual(type_of_value(value), Type("Status"))
+
+    def test_type_of_value_unwraps_cell(self):
+        self.assertEqual(type_of_value(Cell(1)), Type.INT)
+        self.assertEqual(
+            type_of_value(Cell(StructValue("Point", {"x": 1}))),
+            Type("Point"),
+        )
 
     def test_existing_list_binding_is_visible(self):
         checker = check(

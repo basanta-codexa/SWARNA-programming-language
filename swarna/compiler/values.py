@@ -23,6 +23,7 @@ class StructValue:
 
     name: str
     fields: dict[str, "Value"]
+    type_arguments: tuple[TypeAnnotation, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,8 @@ class FunctionValue:
     span: SourceSpan | None = None
     function_id: str | None = None
     captures: tuple[tuple[str, "Cell"], ...] = ()
+    inferred_types: dict[int, TypeAnnotation] | None = None
+    generic_instantiations: dict[int, tuple] | None = None
 
     def __eq__(self, other: object) -> bool:
         """Compare function values by signature, not backend representation."""
@@ -297,7 +300,11 @@ def struct_with_field(
             hint="Use a field declared on the struct.",
             category="unknown-field",
         )
-    return StructValue(struct.name, {**struct.fields, field_name: item})
+    return StructValue(
+        struct.name,
+        {**struct.fields, field_name: item},
+        struct.type_arguments,
+    )
 
 
 def runtime_type_name(value: Value) -> str:

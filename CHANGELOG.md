@@ -33,6 +33,17 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
   recreates the worker, so a stuck program cannot freeze the page.
 
 ### Fixed
+- The REPL in both interpreter and VM modes now persists structs, enums, `impl`
+  methods, generic functions, generic structs, and `const` state across lines,
+  in addition to bindings and ordinary functions. Later lines can construct
+  previously declared structs and enum variants without repeating their
+  declarations, and generic functions and nested generic calls are
+  monomorphized on demand. Functions and methods can be redefined across
+  submissions, while duplicates within one submission are rejected. A failed
+  submission restores the type checker's bindings, functions, structs, enums,
+  methods, and generic registries, and a runtime failure does not leave phantom
+  bindings behind. `type_of_value()` now recovers static types for `StructValue`
+  and `EnumValue` values, including generic struct type arguments when present.
 - The language server now bounds LSP framing. Header sections are capped at
   8 KiB and message bodies at 16 MiB, `Content-Length` must be a non-negative
   decimal integer, and malformed, oversized, or truncated frames are answered

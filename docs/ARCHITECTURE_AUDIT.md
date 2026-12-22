@@ -97,10 +97,12 @@ source text
   -> format_value() / print hook
 ```
 
-`run_source()` can reuse an existing interpreter and function-signature table,
-which is how the REPL preserves state across lines. The interpreter writes
-each printed value to `Interpreter.output` and, when configured by the CLI,
-to a `print_hook` that flushes immediately.
+`run_source()` can reuse an existing interpreter, function-signature table, and
+persistent `TypeChecker`, which is how the REPL preserves state across lines.
+The parser is seeded with struct and enum names from the persistent checker so
+later lines can construct previously declared types. The interpreter writes each
+printed value to `Interpreter.output` and, when configured by the CLI, to a
+`print_hook` that flushes immediately.
 
 ### 3.2 VM path
 
@@ -117,8 +119,11 @@ source text
   -> format_value() / print hook
 ```
 
-`run_vm_source()` can reuse a `VM`, a compiled-function table, and a checker
-signature table, which is how `--vm` REPL mode preserves state.
+`run_vm_source()` can reuse a `VM`, a compiled-function table, a persistent
+`TypeChecker`, and a table of generic-function declaration templates, which is
+how `--vm` REPL mode preserves bindings, custom types, methods, and generic
+functions across lines. Generic templates are compiled on demand for each
+instantiation discovered in later submissions.
 
 There is no typed HIR and no bytecode verifier. The compiler consumes the AST
 directly. The VM consumes in-memory dataclass instructions, not a serialized
@@ -129,9 +134,12 @@ bytecode file.
 `TypeChecker.check()` records inferred annotations per AST node in
 `checker.expression_types`, keyed by `id(expr)`. The compiler and interpreter
 use this map to insert runtime coercions for inferred `Int`→`Float` widening
-and mixed numeric literals. Annotations on bindings are also tracked in
+and mixed numeric literals, and to attach generic struct type arguments to
+`StructValue` results. Annotations on bindings are also tracked in
 compiler/interpreter state so assignment and container writes coerce
-consistently.
+consistently. `type_of_value()` recovers static types from runtime values when
+the REPL synchronizes a persistent checker from engine state, including
+`StructValue`, generic struct arguments, and `EnumValue`.
 
 ## 4. Component inventory
 

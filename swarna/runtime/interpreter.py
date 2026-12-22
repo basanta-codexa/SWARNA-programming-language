@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import math
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
-from swarna.compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
+from swarna.compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchExpression, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern, collect_ast_ids
 from swarna.compiler.builtins import SHARED_BUILTINS
 from swarna.compiler.csv_schema import CsvSchemaError, parse_csv_schema
 from swarna.compiler.diagnostics import SourceSpan, SwarnaNameError, SwarnaRuntimeError, SwarnaTypeError, SwarnaZeroDivisionError, display_name
@@ -77,6 +77,8 @@ class Function:
     parameter_annotations: tuple[TypeAnnotation | None, ...] = ()
     return_annotation: TypeAnnotation | None = None
     captures: tuple[tuple[str, Cell], ...] = ()
+    inferred_types: dict[int, TypeAnnotation] | None = None
+    generic_instantiations: dict[int, tuple] | None = None
 
 
 class Interpreter:
@@ -115,6 +117,22 @@ class Interpreter:
         )
         self.steps = 0
 
+    def _metadata_for_body(
+        self, body: object
+    ) -> tuple[dict[int, TypeAnnotation], dict[int, tuple]]:
+        body_ids = collect_ast_ids(body)
+        inferred = {
+            key: value
+            for key, value in self.inferred_types.items()
+            if key in body_ids
+        }
+        generic = {
+            key: value
+            for key, value in self.generic_instantiations.items()
+            if key in body_ids
+        }
+        return inferred, generic
+
     def eval(
         self,
         program: Program,
@@ -123,12 +141,9 @@ class Interpreter:
     ) -> dict[str, Value]:
         self.inferred_types = inferred_types or {}
         self.generic_instantiations = generic_instantiations or {}
-        self.generic_functions = {}
-        self.instantiated_generics = {}
         self.env = self.global_env
         self.constant = self.global_constant
         self.annotations = self.global_annotations
-        self.methods = {}
         self.steps = 0
         seen: set[str] = set()
         for stmt in program.statements:
@@ -156,6 +171,7 @@ class Interpreter:
                     duplicate_parameter.name.span,
                     hint="Use a different name for each parameter.",
                 )
+            inferred, generic = self._metadata_for_body(stmt.body)
             template = Function(
                 name=name,
                 parameters=parameter_names,
@@ -165,22 +181,34 @@ class Interpreter:
                     parameter.type_name for parameter in stmt.parameters
                 ),
                 return_annotation=stmt.return_type,
+                inferred_types=inferred,
+                generic_instantiations=generic,
             )
             if stmt.type_parameters:
+                self.functions.pop(name, None)
                 self.generic_functions[name] = (tuple(stmt.type_parameters), template)
             else:
+                self.generic_functions.pop(name, None)
                 self.functions[name] = template
+            self.instantiated_generics = {
+                key: value
+                for key, value in self.instantiated_generics.items()
+                if key[0] != name
+            }
+        seen_methods: set[tuple[str, str]] = set()
         for stmt in program.statements:
             if not isinstance(stmt, ImplDeclaration):
                 continue
             for method in stmt.methods:
                 key = (stmt.type_name.name, method.name.name)
-                if key in self.methods:
+                if key in seen_methods:
                     raise SwarnaRuntimeError(
                         f"Duplicate method '{method.name.name}' for type '{display_name(stmt.type_name.name)}'",
                         method.name.span,
                         hint="Give each method a unique name for its type.",
                     )
+                seen_methods.add(key)
+                inferred, generic = self._metadata_for_body(method.body)
                 self.methods[key] = Function(
                     name=f"@method:{stmt.type_name.name}:{method.name.name}",
                     parameters=tuple(parameter.name.name for parameter in method.parameters),
@@ -190,6 +218,8 @@ class Interpreter:
                         parameter.type_name for parameter in method.parameters
                     ),
                     return_annotation=method.return_type,
+                    inferred_types=inferred,
+                    generic_instantiations=generic,
                 )
         for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
@@ -558,6 +588,8 @@ class Interpreter:
             parameter_annotations=value.parameter_annotations,
             return_annotation=value.return_annotation,
             captures=value.captures,
+            inferred_types=value.inferred_types,
+            generic_instantiations=value.generic_instantiations,
         )
 
     def _invoke_function(
@@ -590,6 +622,8 @@ class Interpreter:
         saved_env = self.env
         saved_constant = self.constant
         saved_annotations = self.annotations
+        saved_inferred_types = self.inferred_types
+        saved_generic_instantiations = self.generic_instantiations
         if function.captures:
             local_env: dict[str, Value] = {name: cell for name, cell in function.captures}
             local_constant: dict[str, bool] = {name: False for name, _ in function.captures}
@@ -612,6 +646,16 @@ class Interpreter:
         self.env = local_env
         self.constant = local_constant
         self.annotations = local_annotations
+        if function.inferred_types:
+            self.inferred_types = {
+                **self.inferred_types,
+                **function.inferred_types,
+            }
+        if function.generic_instantiations:
+            self.generic_instantiations = {
+                **self.generic_instantiations,
+                **function.generic_instantiations,
+            }
         self.call_depth += 1
         try:
             try:
@@ -634,6 +678,8 @@ class Interpreter:
             self.env = saved_env
             self.constant = saved_constant
             self.annotations = saved_annotations
+            self.inferred_types = saved_inferred_types
+            self.generic_instantiations = saved_generic_instantiations
 
     def _call_method(self, expr: CallExpression) -> Value:
         receiver = self.eval_expression(expr.callee.object)
@@ -1070,6 +1116,41 @@ class Interpreter:
         key = (template.name, *labels)
         function = self.instantiated_generics.get(key)
         if function is None:
+            body_ids = collect_ast_ids(template.body)
+            source_inferred = (
+                template.inferred_types
+                if template.inferred_types is not None
+                else self.inferred_types
+            )
+            source_generic = (
+                template.generic_instantiations
+                if template.generic_instantiations is not None
+                else self.generic_instantiations
+            )
+            inferred_types: dict[int, TypeAnnotation] = {}
+            for expr_id in body_ids:
+                annotation = source_inferred.get(expr_id)
+                if annotation is None:
+                    continue
+                instantiated = self._instantiate_annotation(annotation, substitution)
+                if instantiated is not None:
+                    inferred_types[expr_id] = instantiated
+            generic_instantiations: dict[int, tuple] = {}
+            for call_id in body_ids:
+                resolved_call = source_generic.get(call_id)
+                if resolved_call is None:
+                    continue
+                instantiated_values = []
+                for value in resolved_call:
+                    annotation = (
+                        value
+                        if isinstance(value, TypeAnnotation)
+                        else annotation_for_type(value)
+                    )
+                    instantiated_values.append(
+                        self._instantiate_annotation(annotation, substitution)
+                    )
+                generic_instantiations[call_id] = tuple(instantiated_values)
             function = Function(
                 name=f"@generic:{template.name}:{':'.join(labels)}",
                 parameters=template.parameters,
@@ -1082,6 +1163,8 @@ class Interpreter:
                 return_annotation=self._instantiate_annotation(
                     template.return_annotation, substitution
                 ),
+                inferred_types=inferred_types,
+                generic_instantiations=generic_instantiations,
             )
             self.instantiated_generics[key] = function
         return self._invoke_function(function, expr)
@@ -1160,12 +1243,19 @@ class Interpreter:
                 result[key] = self.eval_expression(value_expr)
             return result
         if isinstance(expr, StructConstruction):
+            annotation = self.inferred_types.get(id(expr))
+            type_arguments = (
+                tuple(annotation.arguments)
+                if annotation is not None and annotation.name == expr.name.name
+                else ()
+            )
             return StructValue(
                 expr.name.name,
                 {
                     field.name: self.eval_expression(value)
                     for field, value in expr.fields
                 },
+                type_arguments,
             )
         if isinstance(expr, FieldAccess):
             return struct_get(
@@ -1184,6 +1274,7 @@ class Interpreter:
                 if not isinstance(value, Cell):
                     self.env[name] = cell
                 captured.append((name, cell))
+            inferred, generic = self._metadata_for_body(expr.body)
             return FunctionValue(
                 parameters=parameter_names,
                 parameter_annotations=tuple(
@@ -1193,6 +1284,8 @@ class Interpreter:
                 body=expr.body,
                 span=expr.span,
                 captures=tuple(captured),
+                inferred_types=inferred,
+                generic_instantiations=generic,
             )
         if isinstance(expr, VariantConstruction):
             payload = (

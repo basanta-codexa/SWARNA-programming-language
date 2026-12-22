@@ -1,5 +1,6 @@
 import unittest
 
+from swarna.compiler.ast.nodes import TypeAnnotation
 from swarna.compiler.diagnostics import DiagnosticCode, SwarnaTypeError
 from swarna.compiler.values import (
     UNIT,
@@ -56,6 +57,13 @@ class TestStructValues(unittest.TestCase):
         updated = struct_with_field(original, "x", 9, None)
         self.assertEqual(updated, StructValue("Point", {"x": 9, "y": 2}))
         self.assertEqual(original.fields["x"], 1)
+
+    def test_struct_with_field_preserves_type_arguments(self):
+        annotation = TypeAnnotation("Int", [])
+        original = StructValue("Box", {"value": 1}, (annotation,))
+        updated = struct_with_field(original, "value", 2, None)
+        self.assertEqual(updated.fields["value"], 2)
+        self.assertEqual(updated.type_arguments, (annotation,))
 
     def test_struct_with_unknown_field_has_stable_code(self):
         with self.assertRaises(SwarnaTypeError) as raised:

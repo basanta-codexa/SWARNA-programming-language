@@ -657,11 +657,16 @@ class VM:
                             hint="Use a scalar key.",
                         ) from None
                 elif ins.op == Op.STRUCT_NEW:
-                    name, field_names = ins.arg
+                    name, field_names, *rest = ins.arg
+                    type_arguments = rest[0] if rest else ()
                     values = [self._pop(ins) for _ in field_names]
                     values.reverse()
                     self.stack.append(
-                        StructValue(name, dict(zip(field_names, values)))
+                        StructValue(
+                            name,
+                            dict(zip(field_names, values)),
+                            tuple(type_arguments),
+                        )
                     )
                 elif ins.op == Op.STRUCT_GET:
                     struct = self._pop(ins)

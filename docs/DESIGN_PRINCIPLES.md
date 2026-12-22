@@ -118,7 +118,7 @@ print(add(2, 3))
 
 A function body is a block value: its statements run, and its final expression is the return value. If a block has no final expression, it yields `()` (`Unit`). `return expr` or `return` can be used for early exit from a function. Functions are declared at the top level and called by name. They are hoisted, so a call can appear before the declaration.
 
-Parameter and return type annotations are optional. An unannotated parameter is `Unknown`; annotating parameters gives precise checking. An unannotated return type is inferred from the body after top-level statements are checked, so a top-level call to that function is checked as `Unknown`; annotate the return type when the call site needs precision. The REPL reuses the inferred signature on later lines. Function-local bindings do not leak. A function reads top-level bindings, and assignment inside a function changes a local copy rather than the global. Recursion and mutual recursion work.
+Parameter and return type annotations are optional. An unannotated parameter is `Unknown`; annotating parameters gives precise checking. An unannotated return type is inferred from the body after top-level statements are checked, so a top-level call to that function is checked as `Unknown`; annotate the return type when the call site needs precision. The REPL reuses the inferred signature, generic declarations, and user-defined type registries on later lines. Function-local bindings do not leak. A function reads top-level bindings, and assignment inside a function changes a local copy rather than the global. Recursion and mutual recursion work.
 
 Reason: functions are the next foundational feature. Named declarations are the smallest useful form; expression bodies reuse the block-value rule, and `return` enables early exits when needed. Optional annotations keep scripts short while letting interfaces be checked.
 
@@ -280,7 +280,7 @@ The rules for the current subset:
 - Function names and variable names must not conflict. Built-in names - including `print`, `len`, `get`, `range`, `input`, `int`, `float`, `str`, `read_file`, `read_csv`, `upper`, `lower`, `contains`, `split`, `append`, `first`, `last`, `sum`, `trim`, `replace`, `starts_with`, `ends_with`, `find`, `join`, `sqrt`, `floor`, `ceil`, `round`, `write_file`, `append_file`, `exists`, `parse_json`, and `to_json` - are reserved: they cannot be used for functions, variables, or parameters.
 - `print` accepts any type, including lists and maps.
 
-The checker runs before execution in `--run` and before code generation in `--emit-bytecode`. `--parse` and `--lex` do not run it. In the executing REPL, the checker is seeded from the interpreter's current bindings and function signatures, so types and inferred function returns persist between lines without a second symbol table.
+The checker runs before execution in `--run` and before code generation in `--emit-bytecode`. `--parse` and `--lex` do not run it. In the executing REPL, a persistent checker keeps bindings, function and method signatures, inferred function returns, and struct/enum registries across lines; before each submission its runtime bindings are synchronized from the active engine, and a failed check restores all registries transactionally. The interpreter and VM each keep their own persistent checker, function/generic tables, and runtime state.
 
 Division by zero remains a runtime error; the checker does not evaluate expressions.
 

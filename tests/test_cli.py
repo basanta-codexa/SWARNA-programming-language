@@ -723,6 +723,31 @@ class TestCLIHelpers(unittest.TestCase):
         self.assertEqual(stderr.getvalue(), "")
         self.assertEqual(stdout.getvalue().splitlines()[-1], "5")
 
+    def test_repl_persists_structs_methods_and_generics_in_both_engines(self):
+        lines = [
+            "struct Point { x: Int, y: Int }",
+            "impl Point { fn sum(self) -> Int { self.x + self.y } }",
+            "fn id[T](x: T) -> T { x }",
+            "let p = Point { x: id(2), y: 3 }",
+            "print(p.sum())",
+            ":q",
+        ]
+        for flag in ("--run", "--vm"):
+            with self.subTest(flag=flag):
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                inputs = iter(lines)
+                with (
+                    patch("sys.stdin", FakeStdin()),
+                    patch("builtins.input", side_effect=lambda _: next(inputs)),
+                    contextlib.redirect_stdout(stdout),
+                    contextlib.redirect_stderr(stderr),
+                ):
+                    code = main([flag])
+                self.assertEqual(code, 0)
+                self.assertEqual(stderr.getvalue(), "")
+                self.assertEqual(stdout.getvalue().splitlines()[-1], "5")
+
     def test_cli_streams_output_before_error(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
