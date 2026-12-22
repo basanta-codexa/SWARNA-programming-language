@@ -47,9 +47,9 @@ the history is not lost.
 | D18 | Resolved | Examples | Realistic examples are covered on both engines | `examples/language_tour.sw`, `team_averages.sw`, and the report example have parity tests | Extend the tour when a feature lands |
 | D19 | Deferred | Language | Traits, optional values, and `Result` are absent | No AST, checker, or runtime support; the blueprint treats them as later tasks | Require ADRs and user evidence before starting |
 | D20 | Deferred | VM | No GC, optimizer, debugger, or serialized bytecode | Absent; the blueprint proposes them for later milestones | Gate behind correctness, benchmarks, and ADRs |
-| D21 | Medium | Release trust | Binaries and the VS Code package are not code-signed | `docs/SIGNING.md` describes the required certificates and secrets; release assets are unsigned | Obtain signing credentials; the workflow is already structured for it |
+| D21 | Medium | Release trust | Binaries and the VS Code package are not code-signed yet | `docs/SIGNING.md` lists the required certificates and secrets; `release.yml` contains optional Windows Authenticode and macOS Developer ID/notarization steps that skip cleanly when secrets are absent | Add signing credentials and verify the signed release path |
 | D22 | Medium | Distribution | There is no automated package-index release | `.github/workflows/release.yml` publishes GitHub assets only; source installs use `pip install -e .` | Add trusted publishing to PyPI after credentials and a release dry run |
-| D23 | Resolved | Documentation | The audit documents no longer mislead readers | `docs/TEST_BASELINE.md` reports 1543 tests, 862 subtests, and 93% coverage; the behavior document is marked historical and points to the spec | Keep the baseline current at each release |
+| D23 | Resolved | Documentation | The audit documents no longer mislead readers | `docs/TEST_BASELINE.md` reports 1674 tests, 932 subtests, and 93% coverage; the behavior document is marked historical and points to the spec | Keep the baseline current at each release |
 
 ## 3. Current evidence
 
@@ -57,7 +57,7 @@ Local verification after the ADR 0017 migration:
 
 ```text
 python -m unittest discover -s tests
-Ran 1543 tests, OK (skipped=2), 862 subtests passed
+Ran 1674 tests, OK (skipped=2), 932 subtests passed
 
 python -m coverage run --source=swarna,swarna_lsp \
     -m unittest discover -s tests
@@ -73,9 +73,12 @@ py -3.13 -m unittest discover -s tests   OK
 py -3.14 -m unittest discover -s tests   OK
 ```
 
-The suite contains 80 test modules. CI runs the same suite on Ubuntu, Windows,
+The suite contains 84 test modules. CI runs the same suite on Ubuntu, Windows,
 and macOS for Python 3.10 through 3.14, plus a formatting/linting job, a
-standalone-binary build, and a VS Code extension package.
+standalone-binary build with real-program smoke tests, and a VS Code extension
+package. The release workflow gates on that CI run, validates the
+tag/version/commit, smoke-tests every staged binary, signs when secrets are
+configured, and attests the checksums.
 
 Release `v0.9.0` contains:
 

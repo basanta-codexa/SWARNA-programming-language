@@ -26,8 +26,9 @@ package on those systems.
 curl -fsSL https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.sh | sh
 ```
 
-The script downloads the latest release for your OS and architecture, installs
-it as `~/.local/bin/swarna`, and runs `swarna --version`.
+The script downloads the latest release for your OS and architecture, verifies
+the binary against the release's `SHA256SUMS` file, installs it as
+`~/.local/bin/swarna`, and runs `swarna --version`.
 
 | Variable | Meaning |
 | --- | --- |
@@ -49,8 +50,9 @@ it.
 irm https://raw.githubusercontent.com/basanta-codexa/SWARNA-programming-language/main/install.ps1 | iex
 ```
 
-The script installs to `%LOCALAPPDATA%\Programs\swarna` and runs
-`swarna --version`.
+The script downloads the latest release, verifies the binary against the
+release's `SHA256SUMS` file, installs to `%LOCALAPPDATA%\Programs\swarna`, and
+runs `swarna --version`.
 
 | Variable | Meaning |
 | --- | --- |
@@ -106,7 +108,8 @@ swarna check hello.sw
 
 ## Integrity and first-launch warnings
 
-Release binaries are unsigned, so your OS may warn the first time you run one:
+Release binaries are unsigned unless the release workflow's signing secrets are
+configured, so your OS may warn the first time you run one:
 
 - **Windows:** SmartScreen may show "Windows protected your PC". Choose **More
   info → Run anyway** only after confirming the file came from the official
@@ -116,10 +119,12 @@ Release binaries are unsigned, so your OS may warn the first time you run one:
 
 Do not disable Gatekeeper or SmartScreen globally. Prefer the Python package if
 your environment forbids unsigned executables. See
-[Code signing](SIGNING.md) for the signing plan.
+[Code signing](SIGNING.md) for the signing plan and workflow integration.
 
-Releases may include a `SHA256SUMS` file. Verify a manual download before
-running it:
+Both one-line installers download `SHA256SUMS` from the same release and refuse
+to install the binary if its checksum is missing or does not match. Releases
+also publish `swarna-attestation.json`, a SLSA build provenance attestation.
+Verify a manual download before running it:
 
 ```bash
 sha256sum --check SHA256SUMS --ignore-missing
@@ -129,7 +134,13 @@ sha256sum --check SHA256SUMS --ignore-missing
 Get-FileHash .\swarna.exe -Algorithm SHA256
 ```
 
-Compare the printed hash with the matching line in `SHA256SUMS`.
+Compare the printed hash with the matching line in `SHA256SUMS`. To verify
+provenance with the GitHub CLI:
+
+```bash
+gh attestation verify ./swarna-linux-x86_64 \
+  --repo basanta-codexa/SWARNA-programming-language
+```
 
 ## Upgrade
 
@@ -168,6 +179,7 @@ python -m pip uninstall swarna
 | `swarna: command not found` | Add the install directory to `PATH`, then open a new terminal. |
 | `install.sh` reports an unsupported architecture | Use `pip install swarna`; no binary exists for that platform yet. |
 | `install.sh` cannot find the latest release | Set `SWARNA_VERSION=v0.9.0` explicitly. |
+| An installer reports a checksum verification failure | Do not run the download; retry from the official release page and confirm `SHA256SUMS` is present. |
 | The binary is blocked on first launch | See the warnings section above. |
 | `swarna check` reports an error code | Run `swarna check file.sw --explain` for a longer explanation where available. |
 

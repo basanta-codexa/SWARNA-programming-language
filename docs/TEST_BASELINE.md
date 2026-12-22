@@ -1,9 +1,10 @@
 # SWARNA Test Baseline
 
-**Date:** 2026-12-12
+**Date:** 2026-12-22
 
-**Status:** verified at release `0.9.0` (`3813115`) and re-verified after the
-ADR 0017 package migration.
+**Status:** verified at release `0.9.0` (`3813115`), re-verified after the
+ADR 0017 package migration, and re-verified after Phase 3 secure-distribution
+hardening.
 
 **Purpose:** record the test surface, exact commands, pass counts, coverage, and
 gaps for the current release. Update this file whenever the test runner,
@@ -19,11 +20,11 @@ Canonical full-suite command:
 
 ```bash
 python -m unittest discover -s tests
-# Ran 1543 tests in 3.4s
+# Ran 1674 tests in 11.6s
 # OK (skipped=2)
 ```
 
-The suite also reports 862 passing subtests. The two skips are LSP tests that
+The suite also reports 932 passing subtests. The two skips are LSP tests that
 need directory symlinks, which the current Windows environment cannot create.
 
 Focused module examples:
@@ -44,15 +45,17 @@ python -m coverage report --fail-under=90
 
 ## 2. Local and CI verification
 
-Local runs at `0.9.0`:
+Local runs on 2026-12-22:
 
 | Python | Result |
 |---|---|
-| 3.10 | 1543 tests, OK |
-| 3.13 | 1543 tests, OK |
-| 3.14 | 1543 tests, OK |
+| 3.10 | 1674 tests, OK (skipped=2) |
+| 3.13 | 1674 tests, OK (skipped=2) |
+| 3.14 | 1674 tests, OK (skipped=2) |
 
-CI (`.github/workflows/ci.yml`) runs five jobs:
+CI (`.github/workflows/ci.yml`) declares `permissions: contents: read`, exposes
+a reusable `workflow_call` trigger for the release workflow, and runs five
+jobs:
 
 1. `test`: Ubuntu, Windows, and macOS, each on Python 3.10 through 3.14.
    Every job runs the full suite, measures coverage with a 90% floor, builds a
@@ -61,7 +64,9 @@ CI (`.github/workflows/ci.yml`) runs five jobs:
 2. `benchmark`: runs `scripts/benchmark.py --json benchmark.json` and uploads
    the result as a build artifact.
 3. `quality`: checks `swarna fmt --check` and `swarna lint` over every example.
-4. `binary`: builds the standalone executable.
+4. `binary`: builds the standalone executable and runs
+   `scripts/smoke_binary.py`, which exercises real programs through the type
+   checker, interpreter, and VM.
 5. `extension`: packages and verifies the VS Code extension.
 
 That is 15 test cells plus the four auxiliary jobs. The `v0.9.0` tag run
@@ -69,7 +74,7 @@ completed all of them successfully.
 
 ## 3. Test inventory
 
-The suite contains 80 test modules and 1543 collected tests. Counts were
+The suite contains 84 test modules and 1674 collected tests. Counts were
 collected with `python -m pytest --collect-only -q` and match `unittest`
 discovery.
 
@@ -77,11 +82,12 @@ discovery.
 |---|---:|
 | `tests/lexer/test_lexer.py` | 32 |
 | `tests/lexer/test_tokens.py` | 3 |
-| `tests/parser/test_parser.py` | 97 |
+| `tests/parser/test_parser.py` | 106 |
 | `tests/test_benchmark.py` | 1 |
+| `tests/test_branch_environments.py` | 24 |
 | `tests/test_chained_comparisons.py` | 4 |
 | `tests/test_checker_order.py` | 3 |
-| `tests/test_cli.py` | 97 |
+| `tests/test_cli.py` | 98 |
 | `tests/test_cli_aliases.py` | 15 |
 | `tests/test_codegen.py` | 46 |
 | `tests/test_compound_assignment.py` | 10 |
@@ -102,14 +108,15 @@ discovery.
 | `tests/test_files.py` | 2 |
 | `tests/test_float_coercion.py` | 10 |
 | `tests/test_formatter.py` | 12 |
-| `tests/test_fuzz_smoke.py` | 3 |
+| `tests/test_function_scope.py` | 9 |
 | `tests/test_function_values_checker.py` | 24 |
 | `tests/test_function_values_codegen.py` | 4 |
 | `tests/test_function_values_parser.py` | 8 |
 | `tests/test_function_values_runtime.py` | 32 |
+| `tests/test_fuzz_smoke.py` | 3 |
 | `tests/test_generics_checker.py` | 17 |
 | `tests/test_generics_codegen.py` | 4 |
-| `tests/test_generics_parser.py` | 10 |
+| `tests/test_generics_parser.py` | 12 |
 | `tests/test_generics_runtime.py` | 17 |
 | `tests/test_golden.py` | 2 |
 | `tests/test_hir_lowering.py` | 22 |
@@ -121,12 +128,12 @@ discovery.
 | `tests/test_interpreter.py` | 151 |
 | `tests/test_json.py` | 11 |
 | `tests/test_language_spec.py` | 1 |
-| `tests/test_limits.py` | 12 |
+| `tests/test_limits.py` | 23 |
 | `tests/test_linter.py` | 24 |
 | `tests/test_list_assignment.py` | 7 |
-| `tests/test_list_builtins.py` | 23 |
+| `tests/test_list_builtins.py` | 27 |
 | `tests/test_list_slices.py` | 8 |
-| `tests/test_lsp.py` | 42 |
+| `tests/test_lsp.py` | 67 |
 | `tests/test_map_iteration.py` | 3 |
 | `tests/test_map_refinement.py` | 5 |
 | `tests/test_methods_checker.py` | 14 |
@@ -135,28 +142,30 @@ discovery.
 | `tests/test_methods_runtime.py` | 15 |
 | `tests/test_modules.py` | 22 |
 | `tests/test_multi_error.py` | 8 |
-| `tests/test_packaging.py` | 17 |
-| `tests/test_playground.py` | 8 |
+| `tests/test_packaging.py` | 28 |
+| `tests/test_playground.py` | 12 |
 | `tests/test_print_args.py` | 7 |
 | `tests/test_print_expression.py` | 7 |
+| `tests/test_repl_persistence.py` | 16 |
 | `tests/test_reserved_words.py` | 6 |
 | `tests/test_stdlib_builtins.py` | 24 |
 | `tests/test_string_builtins.py` | 19 |
 | `tests/test_string_slices.py` | 7 |
 | `tests/test_struct_codegen.py` | 4 |
-| `tests/test_struct_values.py` | 10 |
+| `tests/test_struct_values.py` | 11 |
 | `tests/test_structs.py` | 26 |
 | `tests/test_suite_layout.py` | 1 |
+| `tests/test_syntax_consistency.py` | 8 |
 | `tests/test_table_methods.py` | 11 |
 | `tests/test_tutorial.py` | 3 |
-| `tests/test_type_checker.py` | 183 |
+| `tests/test_type_checker.py` | 189 |
 | `tests/test_user_testing_kit.py` | 2 |
 | `tests/test_value_cycles.py` | 5 |
 | `tests/test_values.py` | 6 |
 | `tests/test_vm.py` | 140 |
 | `tests/test_vscode_extension.py` | 9 |
 
-**Total: 1543 tests plus 862 subtests.**
+**Total: 1674 tests plus 932 subtests.**
 
 `tests/test_suite_layout.py` guards against duplicate test classes appearing
 after `unittest.main()`. `tests/test_language_spec.py` parses every fenced
@@ -210,11 +219,11 @@ final environments across both engines.
 
 ### 4.5 Measured statement coverage
 
-Measured locally with `coverage.py` on Python 3.14 after the ADR 0017 package
-migration, using the CI source roots `swarna,swarna_lsp`:
+Measured locally with `coverage.py` on Python 3.14 after the Phase 3
+secure-distribution hardening, using the CI source roots `swarna,swarna_lsp`:
 
 ```text
-TOTAL   8222 statements   574 missed   93%
+TOTAL   8625 statements   575 missed   93%
 ```
 
 Coverage includes tests themselves only when the `--source` filter is omitted;
@@ -225,8 +234,8 @@ are:
 |---|---:|---|
 | `swarna/runtime/files.py` | 77% | error paths for missing or unreadable files |
 | `swarna/runtime/json_support.py` | 82% | conversion failure branches |
-| `swarna/__main__.py` | 85% | interactive REPL branches |
-| `swarna_lsp/server.py` | 86% | protocol edge cases |
+| `swarna/__main__.py` | 86% | interactive REPL branches |
+| `swarna_lsp/server.py` | 88% | protocol edge cases |
 | `swarna/runtime/vm.py` | 89% | rare instruction handlers |
 | `swarna/runtime/builtins.py` | 89% | argument-error paths |
 
@@ -260,21 +269,41 @@ What CI enforces today:
 - `swarna --version` and a simple program work from the installed wheel;
 - every example passes `swarna fmt --check` and `swarna lint`;
 - a benchmark result is produced and uploaded;
-- the standalone binary builds;
+- the standalone binary builds and passes real-program smoke tests through the
+  type checker, interpreter, and VM;
 - the VS Code extension packages.
+
+What the release workflow enforces:
+
+- every build, attestation, and publish job depends on the full reusable CI
+  workflow and on tag validation;
+- the tag has the form `vMAJOR.MINOR.PATCH`, matches `swarna.__version__`,
+  points at the checked-out commit, and is an ancestor of `origin/main`;
+- build and extension jobs check out the explicit tag ref, disable persisted
+  checkout credentials, and pin every Action to a full commit SHA;
+- only the final publish job has `contents: write`;
+- every staged binary is smoke-tested with real programs on both engines and
+  checked against the expected release version;
+- artifacts are checksummed, optionally signed with Windows Authenticode or
+  macOS Developer ID/notarization when the signing secrets are configured
+  (skipped cleanly otherwise), and receive SLSA build provenance attestations;
+- both one-line installers verify `SHA256SUMS` before installing a binary.
 
 What it does not enforce:
 
 - coverage-guided fuzzing or property tests with shrinking;
 - benchmark regression thresholds;
 - dependency and security scans;
-- executable documentation snippets.
+- executable documentation snippets;
+- signed binaries while the signing secrets are not configured.
 
 ## 7. Baseline conclusion
 
-The suite is a strong regression baseline for the implemented language: 1543
-tests, 862 subtests, 93% statement coverage under the CI source filter, and a
+The suite is a strong regression baseline for the implemented language: 1674
+tests, 932 subtests, 93% statement coverage under the CI source filter, and a
 pass on Python 3.10 through 3.14. Golden fixtures, seeded generators, benchmark
-artifacts, and configurable execution limits are now in place. The next testing
-work is narrower: property-based generation with shrinking, coverage-guided
-fuzzing, and a bytecode verifier harness once a verifier exists.
+artifacts, configurable execution limits, release provenance, installer
+checksum verification, and packaged-binary smoke tests are now in place. The
+next testing work is narrower: property-based generation with shrinking,
+coverage-guided fuzzing, and a bytecode verifier harness once a verifier
+exists.

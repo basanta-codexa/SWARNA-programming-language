@@ -8,12 +8,25 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Changed
-- The release workflow now scopes `contents: write` to the final release job,
-  gives build jobs read-only permissions with persisted checkout credentials
-  disabled, and pins GitHub Actions to full commit SHAs across workflows.
-  Release artifacts are checksummed and receive SLSA build provenance
+- GitHub Actions workflows now use least-privilege token permissions: CI has
+  read-only contents access, Pages scopes `pages: write` and `id-token: write`
+  to its deploy job, and only the final release publish job has
+  `contents: write`. Build checkouts disable persisted credentials and all
+  Actions are pinned to full commit SHAs. The release workflow gates every
+  build, attestation, and publish job on the reusable CI workflow and validates
+  that the release tag is `vMAJOR.MINOR.PATCH`, matches `swarna.__version__`,
+  points at the checked-out commit, and is an ancestor of `origin/main`.
+- Release artifacts are checksummed and receive SLSA build provenance
   attestations in a separate job before publishing, and the attestation bundle
-  is included with the release assets.
+  is included with the release assets. The release workflow wires optional
+  Windows Authenticode and macOS Developer ID/notarization signing steps using
+  repository secrets, skipping them cleanly when the secrets are absent.
+  Every staged binary is smoke-tested with a real program on both the
+  interpreter and the VM, and `scripts/build_binary.py` runs the same smoke
+  test locally.
+- Both one-line installers (`install.sh` and `install.ps1`) now download
+  `SHA256SUMS` from the selected release and verify the binary's SHA-256
+  checksum before installing it.
 - The compiler and runtime are now namespaced as `swarna.compiler` and
   `swarna.runtime`. Wheel and source installs no longer provide top-level
   `compiler` or `runtime` modules. This is an import-layout change; language

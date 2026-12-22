@@ -200,6 +200,15 @@ jobs:
           xcrun stapler validate "$asset"
           spctl -a -vv -t execute "$asset"
 
+      - name: Smoke test release binary
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          python scripts/smoke_binary.py \
+            --expected-version "${RELEASE_TAG#v}" \
+            "release/${{ matrix.asset }}"
+
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -5,7 +5,8 @@ Usage:
     python scripts/build_binary.py --clean
 
 The resulting binary is written to ``dist/swarna`` (``dist/swarna.exe`` on
-Windows) and is smoke tested before the script exits.
+Windows) and is smoke tested with real programs on both engines before the
+script exits.
 """
 
 from __future__ import annotations
@@ -18,6 +19,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "packaging" / "swarna.spec"
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from smoke_binary import SmokeTestError, smoke_test  # noqa: E402
 
 
 def _binary_path() -> Path:
@@ -67,16 +73,12 @@ def main() -> int:
     print(f"built {binary} ({size:.1f} MiB)")
 
     if not args.no_smoke_test:
-        smoke = subprocess.run(
-            [str(binary), "--version"],
-            capture_output=True,
-            text=True,
-        )
-        if smoke.returncode != 0:
-            print("error: built binary failed --version", file=sys.stderr)
-            print(smoke.stderr, file=sys.stderr)
+        try:
+            version = smoke_test(binary)
+        except SmokeTestError as exc:
+            print(f"error: built binary failed smoke test: {exc}", file=sys.stderr)
             return 1
-        print("smoke test:", smoke.stdout.strip())
+        print(f"smoke test: {version}")
     return 0
 
 

@@ -1,10 +1,13 @@
+import contextlib
 import importlib.util
+import io
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import swarna
 
@@ -79,6 +82,7 @@ class TestPackaging(unittest.TestCase):
             "packaging/entry.py",
             "packaging/swarna.spec",
             "scripts/build_binary.py",
+            "scripts/smoke_binary.py",
         ):
             with self.subTest(path=relative):
                 self.assertTrue((ROOT / relative).is_file())
@@ -174,6 +178,118 @@ class TestPackaging(unittest.TestCase):
             release.index("Sign and notarize macOS binary"),
             release.index("Upload artifact"),
         )
+
+    def test_smoke_binary_program_runs_on_both_engines(self):
+        smoke_binary = _load_script("smoke_binary")
+        with tempfile.TemporaryDirectory() as temp:
+            program = Path(temp) / "smoke.sw"
+            program.write_text(smoke_binary.PROGRAM, encoding="utf-8")
+            for engine_flag in ("--run", "--vm"):
+                with self.subTest(engine=engine_flag):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "swarna", engine_flag, str(program)],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        result.stdout.splitlines(), smoke_binary.EXPECTED_OUTPUT
+                    )
+
+    def test_smoke_binary_checks_version_and_engine_output(self):
+        smoke_binary = _load_script("smoke_binary")
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / (
+                "swarna.exe" if sys.platform == "win32" else "swarna"
+            )
+            binary.write_text("placeholder", encoding="utf-8")
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append(command)
+                if "--version" in command:
+                    return subprocess.CompletedProcess(
+                        command, 0, "swarna 0.9.0\n", ""
+                    )
+                if "--check" in command:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                if "--run" in command or "--vm" in command:
+                    return subprocess.CompletedProcess(
+                        command,
+                        0,
+                        "\n".join(smoke_binary.EXPECTED_OUTPUT) + "\n",
+                        "",
+                    )
+                raise AssertionError(command)
+
+            with mock.patch.object(
+                smoke_binary.subprocess, "run", side_effect=fake_run
+            ):
+                version = smoke_binary.smoke_test(
+                    binary, expected_version="0.9.0"
+                )
+                self.assertEqual(version, "swarna 0.9.0")
+                self.assertEqual(len(calls), 4)
+                with self.assertRaisesRegex(
+                    smoke_binary.SmokeTestError, "expected"
+                ):
+                    smoke_binary.smoke_test(binary, expected_version="1.0.0")
+
+            def fake_bad_output(command, **kwargs):
+                if "--version" in command:
+                    return subprocess.CompletedProcess(
+                        command, 0, "swarna 0.9.0\n", ""
+                    )
+                if "--check" in command:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                return subprocess.CompletedProcess(command, 0, "wrong\n", "")
+
+            with mock.patch.object(
+                smoke_binary.subprocess, "run", side_effect=fake_bad_output
+            ):
+                with self.assertRaisesRegex(
+                    smoke_binary.SmokeTestError, "printed"
+                ):
+                    smoke_binary.smoke_test(binary)
+
+            def fake_failure(command, **kwargs):
+                return subprocess.CompletedProcess(command, 1, "", "boom")
+
+            with mock.patch.object(
+                smoke_binary.subprocess, "run", side_effect=fake_failure
+            ):
+                with self.assertRaisesRegex(
+                    smoke_binary.SmokeTestError, "failed: boom"
+                ):
+                    smoke_binary.smoke_test(binary)
+
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    smoke_binary.main([str(Path(temp) / "missing")]), 1
+                )
+
+    def test_release_smoke_tests_every_packaged_binary(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("python scripts/smoke_binary.py", release)
+        self.assertIn('--expected-version "${RELEASE_TAG#v}"', release)
+        self.assertIn('"release/${{ matrix.asset }}"', release)
+        self.assertLess(
+            release.index("Smoke test release binary"),
+            release.index("Upload artifact"),
+        )
+        self.assertLess(
+            release.index("Sign and notarize macOS binary"),
+            release.index("Smoke test release binary"),
+        )
+        build_binary = (ROOT / "scripts" / "build_binary.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("from smoke_binary import", build_binary)
+        self.assertIn("smoke_test(binary)", build_binary)
 
 
     def test_release_packages_vscode_extension(self):
