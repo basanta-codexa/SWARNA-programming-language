@@ -106,7 +106,7 @@ Reason: a beginner should not have to write types to get the benefit of a type c
 
 Status: implemented as a separate pass for the current subset.
 
-### 8. Functions are named declarations with expression bodies
+### 8. Functions are declared and closures are first-class values
 
 ```
 fn add(a: Int, b: Int) -> Int {
@@ -116,13 +116,15 @@ fn add(a: Int, b: Int) -> Int {
 print(add(2, 3))
 ```
 
-A function body is a block value: its statements run, and its final expression is the return value. If a block has no final expression, it yields `()` (`Unit`). `return expr` or `return` can be used for early exit from a function. Functions are declared at the top level and called by name. They are hoisted, so a call can appear before the declaration.
+A function body is a block value: its statements run, and its final expression is the return value. If a block has no final expression, it yields `()` (`Unit`). `return expr` or `return` can be used for early exit from a function. Named functions are declared at the top level and called by name. They are hoisted, so a call can appear before the declaration. A named function is not a value: `let f = add` is a semantic error.
 
 Parameter and return type annotations are optional. An unannotated parameter is `Unknown`; annotating parameters gives precise checking. An unannotated return type is inferred from the body after top-level statements are checked, so a top-level call to that function is checked as `Unknown`; annotate the return type when the call site needs precision. The REPL reuses the inferred signature, generic declarations, and user-defined type registries on later lines. Function-local bindings do not leak. A function reads top-level bindings, and assignment inside a function changes a local copy rather than the global. Recursion and mutual recursion work.
 
-Reason: functions are the next foundational feature. Named declarations are the smallest useful form; expression bodies reuse the block-value rule, and `return` enables early exits when needed. Optional annotations keep scripts short while letting interfaces be checked.
+Anonymous functions are first-class values with mandatory parameter and return annotations, such as `fn(x: Int) -> Int { x + 1 }`. They may capture visible bindings through shared cells and can be stored in bindings and collections, passed as arguments, and returned. Function values cannot be compared with `==` or `!=`; the checker rejects equality on function types and on containers, structs, or enums that contain functions. Generic named functions and structs are monomorphized.
 
-Status: implemented in the interpreter, VM, and REPL. Supports `return expr`/`return`, expression statements (including function calls), `Unit` (`()`), and procedure-style functions (e.g. `fn log(x:Int)->Unit { print(x) }`). No first-class functions, nested declarations, or global mutation yet.
+Reason: functions are the next foundational feature. Named declarations are the smallest useful form; expression bodies reuse the block-value rule, and `return` enables early exits when needed. Optional annotations keep scripts short while letting interfaces be checked. Anonymous closures cover callbacks and higher-order data code without adding traits.
+
+Status: implemented in the interpreter, VM, REPL, and type checker. Supports `return expr`/`return`, expression statements (including function calls), `Unit` (`()`), procedure-style functions (e.g. `fn log(x:Int)->Unit { print(x) }`), anonymous closures, generic functions, and methods. Nested named function declarations and function equality remain unsupported.
 
 ### 9. Lists are built in and statically typed
 
@@ -257,11 +259,12 @@ The rules for the current subset:
 - `+` accepts two numbers, two strings, or two lists with compatible element types. Mixed `Int`/`Float` arithmetic produces `Float`. `Int` widens to `Float` where needed; there is no implicit conversion to `String` (use `str(...)`). List concatenation requires compatible element types (with numeric widening).
 - `print` accepts any type, including lists and maps.
 - List and map annotations use `List[T]` and `Map[K, V]`, including nested types such as `Map[String, List[Float]]`. A scalar type rejects type arguments; `List` needs one argument; `Map` needs two and its key must be a scalar type.
-- A `let`/`const` annotation sets the binding's type and must accept the value. A function parameter or return annotation is checked against arguments and the body. `Int` widens to `Float` in these contexts (the type checker allows it; the runtime coerces in key annotated contexts such as annotated `let` bindings and function arguments/returns). No implicit `Bool↔Int`, `String↔number`, or value→`String` conversions are performed.
+- A `let`/`const` annotation sets the binding's type and must accept the value. A function parameter or return annotation is checked against arguments and the body. `Int` widens to `Float` in these contexts (the type checker allows it; both runtimes coerce in annotated bindings and assignments, function arguments and returns, struct fields, list/map elements, index assignments, and `append`). No implicit `Bool↔Int`, `String↔number`, or value→`String` conversions are performed.
+- `Float` values and results must be finite. Non-finite literals are syntax errors; arithmetic and helpers that overflow or produce a non-finite value are runtime errors, and converting an oversized `Int` to `Float` is a runtime error.
 - `-`, `*`, and `%` accept numbers and produce `Int` when both operands are `Int`, otherwise `Float`.
 - `/` accepts numbers and always produces `Float`.
 - `//` requires two `Int` operands and produces `Int`.
-- Equality accepts values of the same type, two numbers, or two lists or maps with compatible types. Ordered comparisons accept two numbers or two strings.
+- Equality accepts values of the same type, two numbers, or two lists or maps with compatible types, except that function types and containers, structs, or enums containing functions are rejected. Ordered comparisons accept two numbers or two strings.
 - `&&`, `||`, and `!` require `Bool`.
 - `if` and `while` conditions require `Bool`.
 - A `for` loop requires a `List[T]`, a `Map[K, V]`, a `String`, or `Unknown`. The loop variable takes the element type `T` for a list, the key type `K` for a map (in insertion order), `String` for a string (one-character strings), or `Unknown`. It is mutable and scoped to the loop. An outer binding with the same name is restored afterward. Body declarations leak, matching `while` and `if`. `break` and `continue` are only allowed inside a loop.
@@ -284,7 +287,7 @@ The checker runs before execution in `--run` and before code generation in `--em
 
 Division by zero remains a runtime error; the checker does not evaluate expressions.
 
-Known gaps: no user-defined generics or type aliases, no first-class functions, no general block scoping beyond function calls, no flow-sensitive narrowing of branch conditions, and only the first semantic error is reported. `Int` widens to `Float` in both type checking and runtime storage contexts, including annotated bindings, function arguments and returns, mixed numeric literals, and container writes. Definite-assignment analysis rejects variables that may not have been assigned on every path. Block values are currently available only as `if` expression branches and function bodies. Statement-form `if` (including early `return` without `else`) is supported anywhere in a block value; a trailing `if` with a final `else` produces a value, while one without a final `else` is a statement and the block yields `()`. Expression statements (including function calls) are supported for side effects. `return` exits functions (not arbitrary blocks). Blocks without an explicit final expression yield `Unit` (`()`). `#` starts a line comment; block comments are not supported. The interpreter and VM keep their runtime checks so they can still be tested independently.
+Known gaps: no type aliases, no nested named function declarations, no general block scoping beyond function calls, no flow-sensitive narrowing of branch conditions, and only the first semantic error is reported per submission. Anonymous first-class closures, generic functions and structs, and monomorphized methods are implemented. `Int` widens to `Float` in both type checking and runtime storage contexts, including annotated bindings, function arguments and returns, mixed numeric literals, and container writes. Definite-assignment analysis rejects variables that may not have been assigned on every path. Block values are currently available only as `if` expression branches and function bodies. Statement-form `if` (including early `return` without `else`) is supported anywhere in a block value; a trailing `if` with a final `else` produces a value, while one without a final `else` is a statement and the block yields `()`. Expression statements (including function calls) are supported for side effects. `return` exits functions (not arbitrary blocks). Blocks without an explicit final expression yield `Unit` (`()`). `#` starts a line comment; block comments are not supported. The interpreter and VM keep their runtime checks so they can still be tested independently.
 
 Status: implemented as a separate pass for the current subset.
 
@@ -322,7 +325,7 @@ Status: implemented as a separate pass for the current subset.
 | 5 | `and` / `or` / `not` aliases | Implemented |
 | 6 | Braces, optional semicolons, automatic formatting | Partly implemented |
 | 7 | Inferred static types, no annotations required | Implemented (minimal) |
-| 8 | Functions are named declarations with expression bodies | Implemented (minimal) |
+| 8 | Functions are declared; anonymous closures are first-class values | Implemented |
 | 9 | Lists are built in, homogeneous, and statically inferred | Implemented (minimal) |
 | 10 | `for` loops iterate over lists and map keys | Implemented (minimal) |
 | 11 | Maps are built in, homogeneous, and statically inferred | Implemented (minimal) |

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import NoReturn
 
 from swarna.compiler.ast.nodes import TypeAnnotation
 from swarna.compiler.diagnostics import MAX_INT_DIGITS, SourceSpan, SwarnaRuntimeError, SwarnaTypeError, display_name
@@ -49,6 +50,7 @@ class FunctionValue:
     captures: tuple[tuple[str, "Cell"], ...] = ()
     inferred_types: dict[int, TypeAnnotation] | None = None
     generic_instantiations: dict[int, tuple] | None = None
+    coercions: dict[int, TypeAnnotation] | None = None
 
     def __eq__(self, other: object) -> bool:
         """Compare function values by signature, not backend representation."""
@@ -70,6 +72,25 @@ class Cell:
 
 
 Value = int | float | bool | str | list["Value"] | dict["Value", "Value"] | _UnitValue | StructValue | EnumValue | FunctionValue | Cell
+
+
+class ExpressionTypes(dict[int, TypeAnnotation]):
+    """Inferred expression annotations plus context coercion targets.
+
+    The checker populates ``coercions`` for expressions whose runtime value
+    must be converted to the type expected by their context (for example a
+    struct field or an index assignment). Runtime engines read this side
+    table from the mapping they already receive.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.coercions: dict[int, TypeAnnotation] = {}
+
+
+FLOAT_RANGE_HINT = (
+    "SWARNA `Float` values must be finite; keep results within the supported range."
+)
 
 CYCLE_MARKER = "<cycle>"
 MAX_FORMAT_DEPTH = 100
@@ -93,22 +114,93 @@ def annotation_has_float(annotation: TypeAnnotation | None) -> bool:
     return any(annotation_has_float(argument) for argument in annotation.arguments)
 
 
-def coerce_to_annotation(value: Value, annotation: TypeAnnotation | None) -> Value:
-    """Apply the runtime coercions promised by an explicit annotation."""
+def int_to_float(value: int, span: SourceSpan | None = None) -> float:
+    """Convert an Int to Float, reporting overflow as a SWARNA diagnostic."""
+
+    try:
+        result = float(value)
+    except OverflowError:
+        raise SwarnaRuntimeError(
+            "Integer value is too large to convert to Float",
+            span,
+            hint="Use a smaller Int value; SWARNA `Float` values must be finite.",
+            category="type-mismatch",
+        ) from None
+    if not math.isfinite(result):
+        raise SwarnaRuntimeError(
+            "Integer value is too large to convert to a finite Float",
+            span,
+            hint="Use a smaller Int value; SWARNA `Float` values must be finite.",
+            category="type-mismatch",
+        )
+    return result
+
+
+def require_finite_float(
+    value: Value,
+    span: SourceSpan | None = None,
+    *,
+    message: str = "Numeric operation produced a non-finite Float",
+) -> Value:
+    """Reject non-finite Float results from arithmetic and helpers."""
+
+    if type(value) is float and not math.isfinite(value):
+        raise SwarnaRuntimeError(
+            message,
+            span,
+            hint=FLOAT_RANGE_HINT,
+            category="type-mismatch",
+        )
+    return value
+
+
+def arithmetic_overflow(span: SourceSpan | None) -> NoReturn:
+    """Raise the SWARNA diagnostic for an out-of-range Float operation."""
+
+    raise SwarnaRuntimeError(
+        "Numeric operation is out of range for Float",
+        span,
+        hint=FLOAT_RANGE_HINT,
+        category="type-mismatch",
+    )
+
+
+def coerce_to_annotation(
+    value: Value,
+    annotation: TypeAnnotation | None,
+    span: SourceSpan | None = None,
+) -> Value:
+    """Apply the runtime coercions promised by an explicit annotation.
+
+    Containers are only copied when an element actually changes, so aliasing
+    is preserved when a value already matches its annotation.
+    """
 
     if annotation is None:
         return value
     if annotation.name == "Float" and not annotation.arguments:
-        return float(value) if type(value) is int else value
+        if type(value) is int:
+            return int_to_float(value, span)
+        return value
     if annotation.name == "List" and len(annotation.arguments) == 1 and isinstance(value, list):
         element_annotation = annotation.arguments[0]
-        return [coerce_to_annotation(item, element_annotation) for item in value]
+        coerced = [
+            coerce_to_annotation(item, element_annotation, span) for item in value
+        ]
+        if all(new is old for new, old in zip(coerced, value)):
+            return value
+        return coerced
     if annotation.name == "Map" and len(annotation.arguments) == 2 and isinstance(value, dict):
         key_annotation, value_annotation = annotation.arguments
-        return {
-            coerce_to_annotation(key, key_annotation): coerce_to_annotation(item, value_annotation)
-            for key, item in value.items()
-        }
+        result: dict[Value, Value] = {}
+        changed = False
+        for key, item in value.items():
+            new_key = coerce_to_annotation(key, key_annotation, span)
+            new_item = coerce_to_annotation(item, value_annotation, span)
+            if new_key is not key or new_item is not item:
+                changed = True
+            result[new_key] = new_item
+        return result if changed else value
     return value
 
 
@@ -149,13 +241,17 @@ def append_value(collection: Value, value: Value, span: SourceSpan | None) -> Va
             hint="Pass a List as the first argument.",
             category="type-mismatch",
         )
-    if collection and type(value) is not type(collection[0]):
-        raise SwarnaTypeError(
-            f"Cannot append {value_type_name(value)} to a list of {value_type_name(collection[0])}",
-            span,
-            hint="List elements must have one type.",
-            category="type-mismatch",
-        )
+    if collection:
+        existing_type = type(collection[0])
+        if existing_type is float and type(value) is int:
+            value = int_to_float(value, span)
+        elif type(value) is not existing_type:
+            raise SwarnaTypeError(
+                f"Cannot append {value_type_name(value)} to a list of {value_type_name(collection[0])}",
+                span,
+                hint="List elements must have one type.",
+                category="type-mismatch",
+            )
     collection.append(value)
     return UNIT
 
@@ -175,7 +271,9 @@ def sum_value(collection: Value, span: SourceSpan | None) -> Value:
             hint="Use a List[Int] or List[Float].",
             category="type-mismatch",
         )
-    return sum(collection)
+    return require_finite_float(
+        sum(collection), span, message="`sum` produced a non-finite Float"
+    )
 
 
 def range_value(

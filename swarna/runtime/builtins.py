@@ -17,7 +17,13 @@ from swarna.runtime.csv import write_csv_data
 from swarna.runtime.dates import add_days, days_between, format_date, parse_date, today_text
 from swarna.runtime.files import append_text_file, path_exists, write_text_file
 from swarna.runtime.json_support import parse_json_text, to_json_text
-from swarna.compiler.values import UNIT, Value, value_type_name
+from swarna.compiler.values import (
+    UNIT,
+    Value,
+    int_to_float,
+    require_finite_float,
+    value_type_name,
+)
 
 
 def _arity_error(
@@ -175,7 +181,9 @@ def call_builtin(
         pick = min if name == "min" else max
         result = pick(left, right)
         if type(left) is float or type(right) is float:
-            return float(result)
+            if type(result) is int:
+                return int_to_float(result, span)
+            return require_finite_float(result, span)
         return result
 
     if name == "sqrt":
@@ -187,12 +195,15 @@ def call_builtin(
                 hint=signature.hint,
             )
         try:
-            return math.sqrt(value)
+            return require_finite_float(
+                math.sqrt(value), span, message="`sqrt` produced a non-finite Float"
+            )
         except (ValueError, OverflowError):
             raise SwarnaRuntimeError(
                 f"`sqrt` expects a finite number",
                 span,
                 hint=signature.hint,
+                category="type-mismatch",
             ) from None
 
     if name in ("floor", "ceil", "round"):

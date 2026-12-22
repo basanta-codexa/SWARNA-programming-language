@@ -60,7 +60,8 @@ most 4300 digits. Integers are arbitrary precision after parsing.
 
 A float literal is decimal digits, a dot, and at least one decimal digit, such
 as `1.0` or `0.25`. Exponent notation (`1e9`) is not supported. A trailing dot
-(`1.`) is not a float literal.
+(`1.`) is not a float literal. A literal whose value would be infinite is a
+syntax error; `Float` values must be finite.
 
 ### 2.5 String literals
 
@@ -101,7 +102,10 @@ infinity is a runtime error.
 - `List[T]` is a homogeneous ordered sequence with integer indexing and
   slicing.
 - `Map[K, V]` is a homogeneous mapping. Keys may be `Int`, `Float`, `String`,
-  or `Bool`. Iteration yields keys in first-insertion order.
+  or `Bool`. Iteration yields keys in first-insertion order. Numeric keys are
+  compared by numeric value, so `1` and `1.0` denote the same key; duplicate
+  constant keys in a map literal are rejected, and a numeric key in a typed map
+  is coerced to the map's key type.
 
 ### 3.3 Nominal types
 
@@ -112,17 +116,24 @@ An `enum Name { ... }` declares a sum type. Each variant is either a unit
 variant (`Ready`) or carries one payload (`Failed(String)`). Variants are
 constructed as `Name.Variant` or `Name.Variant(value)`.
 
-Structs and enums are value types. Equality is structural. Assigning a struct
-copies it; changing a field on the copy does not change the original.
+Structs and enums are value types. Equality is structural for values that do
+not contain functions. Assigning a struct copies it; changing a field on the
+copy does not change the original.
 
 Top-level declarations are visible throughout the file, so a function may
 construct a struct or enum declared later in the same file.
 
 ### 3.4 Function types
 
-`Function[P, R]` is the type of a function that takes one parameter of type `P`
-and returns `R`. Named functions, anonymous functions, and closures all have
-function types.
+`Function[P1, P2, ..., R]` is the type of an anonymous function or closure that
+takes parameters `P1, P2, ...` and returns `R`. A zero-parameter function has
+type `Function[R]`. Anonymous functions and closures are first-class values;
+named `fn` declarations are called by name and are not values, so referencing
+a named function in value position is a semantic error.
+
+Function values cannot be compared with `==` or `!=`. The checker also rejects
+equality on lists, maps, structs, and enums whose types contain a function. A
+function value prints as `<function>`.
 
 ### 3.5 Type parameters
 
@@ -255,15 +266,20 @@ must have type `Bool`; there is no truthiness conversion.
 - `/` always produces `Float`, including for two `Int` operands.
 - `//` requires `Int` operands and produces `Int`.
 - `%` accepts `Int` or `Float` operands.
-- `Int` widens to `Float` where a `Float` is expected.
+- `Int` widens to `Float` where a `Float` is expected, including annotated
+  bindings, assignments, struct fields, list/map elements, function arguments
+  and returns, generic instantiations, and mixed numeric expressions.
 - `Float` to `Int` is never implicit; use `int(...)`.
 - Division or modulo by zero is a runtime error.
+- Every `Float` result must be finite. Arithmetic or a helper that would
+  overflow to infinity is a runtime error, and converting an `Int` that is too
+  large for a finite `Float` is a runtime error.
 - `<`, `<=`, `>`, and `>=` compare two numbers or two strings. They do not
   compare booleans or collections.
 
 `==` and `!=` compare values of compatible types. Numeric values compare
 across `Int` and `Float` after widening. Lists, maps, structs, enums, and `()`
-compare structurally.
+compare structurally when their types do not contain a function.
 
 ### 5.5 String and list operations
 
@@ -366,14 +382,20 @@ fn greet(name: String) {
 Named function parameters may omit annotations. A return annotation is
 optional. The body is a block expression; its last expression is the return
 value unless a `return` exits earlier. Recursion and mutual recursion are
-supported. Functions are first-class values: they can be stored in bindings and
-collections, passed as arguments, and returned.
+supported. Generic named functions are monomorphized per concrete type
+argument.
 
-Anonymous functions require parameter and return types:
+Named functions are called by name; the name is not a value, so it cannot be
+stored in a binding or collection, passed as an argument, or returned.
+Anonymous functions and closures are the first-class function values:
 
 ```swarna
 let increment = fn(x: Int) -> Int { x + 1 }
 ```
+
+They require parameter and return types, may capture visible bindings, and can
+be stored, passed, returned, and compared only as values that are never
+compared with `==` or `!=`.
 
 ### 7.2 Structs
 

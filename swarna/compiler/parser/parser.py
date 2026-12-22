@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 
 from swarna.compiler.ast.nodes import AnonymousFunction, AssignmentStatement, BinaryExpression, BlockExpression, BlockStatement, BoolLiteral, BreakStatement, CallExpression, ContinueStatement, EnumDeclaration, Expression, ExpressionStatement, FieldAccess, FieldAssignment, FloatLiteral, ForStatement, FunctionDeclaration, Identifier, IfExpression, IfStatement, ImplDeclaration, ImportStatement, IndexAssignmentStatement, IndexExpression, IntegerLiteral, LetStatement, ListLiteral, MapLiteral, MatchArm, MatchExpression, Parameter, PrintStatement, Program, ReturnStatement, Statement, StringLiteral, StructConstruction, StructDeclaration, ThrowStatement, TryCatchStatement, TypeAnnotation, UnaryExpression, UnitLiteral, Variant, VariantConstruction, VariantPattern, WhileStatement, WildcardPattern
@@ -1280,7 +1281,21 @@ class Parser:
         if self.current.type == TokenType.FLOAT:
             token = self.current
             self._advance()
-            return FloatLiteral(float(token.value), span=token.span)
+            try:
+                value = float(token.value)
+            except (ValueError, OverflowError):
+                raise SwarnaSyntaxError(
+                    f"Float literal is not a valid number: {token.value}",
+                    token.span,
+                    hint="Use a decimal Float literal such as `1.5` or `1e3`.",
+                ) from None
+            if not math.isfinite(value):
+                raise SwarnaSyntaxError(
+                    f"Float literal is too large to represent as a finite Float: {token.value}",
+                    token.span,
+                    hint="Use a smaller value; SWARNA `Float` values must be finite.",
+                )
+            return FloatLiteral(value, span=token.span)
         if self.current.type == TokenType.STRING:
             token = self.current
             self._advance()

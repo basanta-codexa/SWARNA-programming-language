@@ -25,12 +25,15 @@ from swarna.compiler.values import (
     append_value,
     annotation_has_float,
     annotation_is_float,
+    arithmetic_overflow,
     coerce_to_annotation,
     first_value,
+    int_to_float,
     last_value,
     format_literal,
     format_value,
     range_value,
+    require_finite_float,
     runtime_type_name,
     slice_value,
     sum_value,
@@ -79,6 +82,7 @@ class Function:
     captures: tuple[tuple[str, Cell], ...] = ()
     inferred_types: dict[int, TypeAnnotation] | None = None
     generic_instantiations: dict[int, tuple] | None = None
+    coercions: dict[int, TypeAnnotation] | None = None
 
 
 class Interpreter:
@@ -101,6 +105,7 @@ class Interpreter:
         self.output: list[Value] = []
         self.print_hook: Callable[[Value], None] | None = None
         self.inferred_types: dict[int, TypeAnnotation] = {}
+        self.coercions: dict[int, TypeAnnotation] = {}
         self.call_depth = 0
         self.max_call_depth = 200
         self.max_steps = (
@@ -119,7 +124,11 @@ class Interpreter:
 
     def _metadata_for_body(
         self, body: object
-    ) -> tuple[dict[int, TypeAnnotation], dict[int, tuple]]:
+    ) -> tuple[
+        dict[int, TypeAnnotation],
+        dict[int, tuple],
+        dict[int, TypeAnnotation],
+    ]:
         body_ids = collect_ast_ids(body)
         inferred = {
             key: value
@@ -131,16 +140,25 @@ class Interpreter:
             for key, value in self.generic_instantiations.items()
             if key in body_ids
         }
-        return inferred, generic
+        coercions = {
+            key: value
+            for key, value in self.coercions.items()
+            if key in body_ids
+        }
+        return inferred, generic, coercions
 
     def eval(
         self,
         program: Program,
         inferred_types: dict[int, TypeAnnotation] | None = None,
         generic_instantiations: dict[int, tuple] | None = None,
+        coercions: dict[int, TypeAnnotation] | None = None,
     ) -> dict[str, Value]:
         self.inferred_types = inferred_types or {}
         self.generic_instantiations = generic_instantiations or {}
+        if coercions is None:
+            coercions = getattr(inferred_types, "coercions", None)
+        self.coercions = dict(coercions or {})
         self.env = self.global_env
         self.constant = self.global_constant
         self.annotations = self.global_annotations
@@ -171,7 +189,7 @@ class Interpreter:
                     duplicate_parameter.name.span,
                     hint="Use a different name for each parameter.",
                 )
-            inferred, generic = self._metadata_for_body(stmt.body)
+            inferred, generic, coercions = self._metadata_for_body(stmt.body)
             template = Function(
                 name=name,
                 parameters=parameter_names,
@@ -183,6 +201,7 @@ class Interpreter:
                 return_annotation=stmt.return_type,
                 inferred_types=inferred,
                 generic_instantiations=generic,
+                coercions=coercions,
             )
             if stmt.type_parameters:
                 self.functions.pop(name, None)
@@ -208,7 +227,7 @@ class Interpreter:
                         hint="Give each method a unique name for its type.",
                     )
                 seen_methods.add(key)
-                inferred, generic = self._metadata_for_body(method.body)
+                inferred, generic, coercions = self._metadata_for_body(method.body)
                 self.methods[key] = Function(
                     name=f"@method:{stmt.type_name.name}:{method.name.name}",
                     parameters=tuple(parameter.name.name for parameter in method.parameters),
@@ -220,6 +239,7 @@ class Interpreter:
                     return_annotation=method.return_type,
                     inferred_types=inferred,
                     generic_instantiations=generic,
+                    coercions=coercions,
                 )
         for stmt in program.statements:
             if isinstance(stmt, FunctionDeclaration):
@@ -292,7 +312,9 @@ class Interpreter:
                 self.eval_expression(stmt.value),
                 stmt.target.span,
             )
-            replacement = coerce_to_annotation(updated, self.annotations.get(name))
+            replacement = coerce_to_annotation(
+                updated, self.annotations.get(name), stmt.target.span
+            )
             binding = self.env[name]
             if isinstance(binding, Cell):
                 binding.value = replacement
@@ -307,7 +329,9 @@ class Interpreter:
             )
         if isinstance(stmt, LetStatement):
             name = stmt.name.name
-            value = coerce_to_annotation(self.eval_expression(stmt.value), stmt.type_name)
+            value = coerce_to_annotation(
+                self.eval_expression(stmt.value), stmt.type_name, stmt.value.span
+            )
             self.env[name] = value
             self.constant[name] = stmt.constant
             if stmt.type_name is not None:
@@ -317,7 +341,11 @@ class Interpreter:
             return
         if isinstance(stmt, AssignmentStatement):
             name = stmt.name.name
-            value = coerce_to_annotation(self.eval_expression(stmt.value), self.annotations.get(name))
+            value = coerce_to_annotation(
+                self.eval_expression(stmt.value),
+                self.annotations.get(name),
+                stmt.value.span,
+            )
             if name not in self.env:
                 if name in self.functions:
                     raise SwarnaNameError(
@@ -377,15 +405,21 @@ class Interpreter:
             annotation = self.annotations.get(name)
             direct_target = isinstance(stmt.target.collection, Identifier)
             if direct_target and annotation is not None and annotation.name == "Map" and len(annotation.arguments) == 2:
-                index = coerce_to_annotation(index, annotation.arguments[0])
-                value = coerce_to_annotation(value, annotation.arguments[1])
+                index = coerce_to_annotation(
+                    index, annotation.arguments[0], stmt.target.index.span
+                )
+                value = coerce_to_annotation(
+                    value, annotation.arguments[1], stmt.value.span
+                )
             elif (
                 direct_target
                 and annotation is not None
                 and annotation.name == "List"
                 and len(annotation.arguments) == 1
             ):
-                value = coerce_to_annotation(value, annotation.arguments[0])
+                value = coerce_to_annotation(
+                    value, annotation.arguments[0], stmt.value.span
+                )
             if isinstance(collection, list):
                 if type(index) is not int:
                     raise SwarnaTypeError(
@@ -590,6 +624,7 @@ class Interpreter:
             captures=value.captures,
             inferred_types=value.inferred_types,
             generic_instantiations=value.generic_instantiations,
+            coercions=value.coercions,
         )
 
     def _invoke_function(
@@ -607,9 +642,11 @@ class Interpreter:
                 hint="Pass the number of arguments in the function declaration.",
             )
         coerced_arguments = []
-        for index, (arg, param_ann) in enumerate(zip(arguments, function.parameter_annotations), start=1):
-            if param_ann is not None and param_ann.name == "Float" and not param_ann.arguments and type(arg) is int:
-                coerced_arguments.append(float(arg))
+        for arg, param_ann in zip(arguments, function.parameter_annotations):
+            if param_ann is not None and annotation_has_float(param_ann):
+                coerced_arguments.append(
+                    coerce_to_annotation(arg, param_ann, expr.span)
+                )
             else:
                 coerced_arguments.append(arg)
         arguments = coerced_arguments
@@ -624,6 +661,7 @@ class Interpreter:
         saved_annotations = self.annotations
         saved_inferred_types = self.inferred_types
         saved_generic_instantiations = self.generic_instantiations
+        saved_coercions = self.coercions
         if function.captures:
             local_env: dict[str, Value] = {name: cell for name, cell in function.captures}
             local_constant: dict[str, bool] = {name: False for name, _ in function.captures}
@@ -656,6 +694,11 @@ class Interpreter:
                 **self.generic_instantiations,
                 **function.generic_instantiations,
             }
+        if function.coercions:
+            self.coercions = {
+                **self.coercions,
+                **function.coercions,
+            }
         self.call_depth += 1
         try:
             try:
@@ -670,8 +713,8 @@ class Interpreter:
                     hint="Check for infinite recursion.",
                 ) from None
             ret_ann = function.return_annotation
-            if ret_ann is not None and ret_ann.name == "Float" and not ret_ann.arguments and type(result) is int:
-                result = float(result)
+            if ret_ann is not None and annotation_has_float(ret_ann):
+                result = coerce_to_annotation(result, ret_ann, expr.span)
             return result
         finally:
             self.call_depth -= 1
@@ -680,6 +723,7 @@ class Interpreter:
             self.annotations = saved_annotations
             self.inferred_types = saved_inferred_types
             self.generic_instantiations = saved_generic_instantiations
+            self.coercions = saved_coercions
 
     def _call_method(self, expr: CallExpression) -> Value:
         receiver = self.eval_expression(expr.callee.object)
@@ -788,7 +832,9 @@ class Interpreter:
                     and annotation.name == "List"
                     and len(annotation.arguments) == 1
                 ):
-                    value = coerce_to_annotation(value, annotation.arguments[0])
+                    value = coerce_to_annotation(
+                        value, annotation.arguments[0], expr.span
+                    )
             return append_value(collection, value, expr.span)
         if expr.callee.name == "split":
             if len(expr.arguments) != 2:
@@ -972,7 +1018,7 @@ class Interpreter:
             if type(value) is bool:
                 return 1.0 if value else 0.0
             if type(value) is int:
-                result = float(value)
+                result = int_to_float(value, expr.arguments[0].span)
             elif type(value) is float:
                 result = value
             elif type(value) is str:
@@ -1127,6 +1173,11 @@ class Interpreter:
                 if template.generic_instantiations is not None
                 else self.generic_instantiations
             )
+            source_coercions = (
+                template.coercions
+                if template.coercions is not None
+                else self.coercions
+            )
             inferred_types: dict[int, TypeAnnotation] = {}
             for expr_id in body_ids:
                 annotation = source_inferred.get(expr_id)
@@ -1151,6 +1202,14 @@ class Interpreter:
                         self._instantiate_annotation(annotation, substitution)
                     )
                 generic_instantiations[call_id] = tuple(instantiated_values)
+            coercions: dict[int, TypeAnnotation] = {}
+            for expr_id in body_ids:
+                annotation = source_coercions.get(expr_id)
+                if annotation is None:
+                    continue
+                instantiated = self._instantiate_annotation(annotation, substitution)
+                if instantiated is not None:
+                    coercions[expr_id] = instantiated
             function = Function(
                 name=f"@generic:{template.name}:{':'.join(labels)}",
                 parameters=template.parameters,
@@ -1165,6 +1224,7 @@ class Interpreter:
                 ),
                 inferred_types=inferred_types,
                 generic_instantiations=generic_instantiations,
+                coercions=coercions,
             )
             self.instantiated_generics[key] = function
         return self._invoke_function(function, expr)
@@ -1200,12 +1260,25 @@ class Interpreter:
     def eval_expression(self, expr: Expression) -> Value:
         self._check_step_limit(expr.span)
         value = self._eval_expression_impl(expr)
+        explicit = self.coercions.get(id(expr))
+        if explicit is not None:
+            return coerce_to_annotation(value, explicit, expr.span)
         annotation = self.inferred_types.get(id(expr))
         if annotation_has_float(annotation) and (
             annotation_is_float(annotation)
-            or isinstance(expr, (IfExpression, ListLiteral, MapLiteral))
+            or isinstance(
+                expr,
+                (
+                    IfExpression,
+                    ListLiteral,
+                    MapLiteral,
+                    MatchExpression,
+                    BinaryExpression,
+                    BlockExpression,
+                ),
+            )
         ):
-            return coerce_to_annotation(value, annotation)
+            return coerce_to_annotation(value, annotation, expr.span)
         return value
 
     def _eval_expression_impl(self, expr: Expression) -> Value:
@@ -1274,7 +1347,7 @@ class Interpreter:
                 if not isinstance(value, Cell):
                     self.env[name] = cell
                 captured.append((name, cell))
-            inferred, generic = self._metadata_for_body(expr.body)
+            inferred, generic, coercions = self._metadata_for_body(expr.body)
             return FunctionValue(
                 parameters=parameter_names,
                 parameter_annotations=tuple(
@@ -1286,6 +1359,7 @@ class Interpreter:
                 captures=tuple(captured),
                 inferred_types=inferred,
                 generic_instantiations=generic,
+                coercions=coercions,
             )
         if isinstance(expr, VariantConstruction):
             payload = (
@@ -1430,31 +1504,35 @@ class Interpreter:
                     )
             try:
                 if expr.operator == "+":
-                    return left + right
-                if expr.operator == "-":
-                    return left - right
-                if expr.operator == "*":
-                    return left * right
-                if expr.operator == "/":
-                    return left / right
-                if expr.operator == "//":
-                    return left // right
-                if expr.operator == "%":
-                    return left % right
-                if expr.operator == "==":
+                    result = left + right
+                elif expr.operator == "-":
+                    result = left - right
+                elif expr.operator == "*":
+                    result = left * right
+                elif expr.operator == "/":
+                    result = left / right
+                elif expr.operator == "//":
+                    result = left // right
+                elif expr.operator == "%":
+                    result = left % right
+                elif expr.operator == "==":
                     return left == right
-                if expr.operator == "!=":
+                elif expr.operator == "!=":
                     return left != right
-                if expr.operator == "<":
+                elif expr.operator == "<":
                     return left < right
-                if expr.operator == "<=":
+                elif expr.operator == "<=":
                     return left <= right
-                if expr.operator == ">":
+                elif expr.operator == ">":
                     return left > right
-                if expr.operator == ">=":
+                elif expr.operator == ">=":
                     return left >= right
+                else:
+                    result = None
             except SwarnaTypeError:
                 raise
+            except OverflowError:
+                arithmetic_overflow(expr.span)
             except TypeError as e:
                 raise SwarnaTypeError(
                     str(e),
@@ -1462,6 +1540,8 @@ class Interpreter:
                     hint="The operands have incompatible types.",
                     category="type-mismatch",
                 ) from e
+            if expr.operator in ("+", "-", "*", "/", "//", "%"):
+                return require_finite_float(result, expr.span)
             raise SwarnaRuntimeError(
                 f"Unsupported binary operator {expr.operator!r}",
                 expr.span,

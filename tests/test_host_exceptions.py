@@ -7,7 +7,11 @@ from swarna.compiler.diagnostics import SwarnaRuntimeError, SwarnaSyntaxError
 from swarna.compiler.lexer.lexer import Lexer
 from swarna.compiler.parser.parser import Parser
 from swarna.compiler.values import DEPTH_MARKER, format_value
-from swarna.__main__ import main
+from swarna.__main__ import main, run_source, run_vm_source
+
+
+BIG_INT = "9" * 400
+BIG_FLOAT_LITERAL = "1" + "0" * 308 + ".0"
 
 
 class TestHostExceptionBoundary(unittest.TestCase):
@@ -101,6 +105,67 @@ class TestHostExceptionBoundary(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("too large", stderr.getvalue())
         self.assertNotIn("Traceback", stderr.getvalue())
+
+    def _assert_both_engines_raise(self, source: str, expected: str) -> None:
+        for engine, runner in (
+            ("interpreter", run_source),
+            ("vm", run_vm_source),
+        ):
+            with self.subTest(engine=engine):
+                with self.assertRaises(SwarnaRuntimeError) as raised:
+                    runner(source)
+                self.assertIn(expected, raised.exception.message)
+                self.assertIsNotNone(raised.exception.span)
+
+    def test_huge_float_literal_is_a_syntax_diagnostic(self):
+        with self.assertRaises(SwarnaSyntaxError) as raised:
+            Parser(Lexer("let x = " + BIG_INT + ".0")).parse_program()
+        self.assertIn("too large", raised.exception.message)
+
+    def test_huge_int_to_float_annotation_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "let x: Float = " + BIG_INT, "too large to convert"
+        )
+
+    def test_huge_int_to_float_builtin_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "let x = float(" + BIG_INT + ")", "too large to convert"
+        )
+
+    def test_huge_int_division_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "let x = " + BIG_INT + " / 1", "out of range for Float"
+        )
+
+    def test_huge_int_float_addition_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "let x = " + BIG_INT + " + 1.0", "out of range for Float"
+        )
+
+    def test_float_overflow_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "let x = " + BIG_FLOAT_LITERAL + " * 2.0", "non-finite Float"
+        )
+
+    def test_sum_float_overflow_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "print(sum([" + BIG_FLOAT_LITERAL + ", " + BIG_FLOAT_LITERAL + "]))",
+            "non-finite Float",
+        )
+
+    def test_max_huge_int_with_float_is_a_runtime_diagnostic(self):
+        self._assert_both_engines_raise(
+            "let x = max(" + BIG_INT + ", 1.0)", "too large to convert"
+        )
+
+    def test_parse_json_rejects_non_finite_numbers(self):
+        sources = (
+            'print(parse_json("1e999"))',
+            'print(parse_json("' + "9" * 400 + '"))',
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                self._assert_both_engines_raise(source, "Could not parse JSON")
 
 
 if __name__ == "__main__":

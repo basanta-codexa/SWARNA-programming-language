@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from swarna.compiler.diagnostics import SourceSpan, SwarnaTypeError
-from swarna.compiler.values import value_type_name
+from swarna.compiler.diagnostics import SourceSpan, SwarnaRuntimeError, SwarnaTypeError
+from swarna.compiler.values import require_finite_float, value_type_name
 
 
 MISSING = object()
@@ -113,9 +113,19 @@ def _mean(groups: Any, arguments: list[Any], span: SourceSpan | None) -> Any:
                     hint="Average a numeric column such as a score.",
                     category="type-mismatch",
                 )
-            total += value
+            try:
+                total += value
+            except OverflowError:
+                raise SwarnaRuntimeError(
+                    f"`mean` column '{column}' is out of range for Float",
+                    span,
+                    hint="Use values within the finite Float range.",
+                    category="type-mismatch",
+                ) from None
         if rows:
-            averages[group] = total / len(rows)
+            averages[group] = require_finite_float(
+                total / len(rows), span, message="`mean` produced a non-finite Float"
+            )
     return averages
 
 
@@ -157,5 +167,15 @@ def _sum_by(rows: Any, arguments: list[Any], span: SourceSpan | None) -> Any:
                 hint="Sum a numeric column such as a score.",
                 category="type-mismatch",
             )
-        total += value
-    return total
+        try:
+            total += value
+        except OverflowError:
+            raise SwarnaRuntimeError(
+                f"`sum_by` column '{column}' is out of range for Float",
+                span,
+                hint="Use values within the finite Float range.",
+                category="type-mismatch",
+            ) from None
+    return require_finite_float(
+        total, span, message="`sum_by` produced a non-finite Float"
+    )

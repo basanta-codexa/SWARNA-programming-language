@@ -130,6 +130,42 @@ class TestFunctionValueChecking(unittest.TestCase):
         with self.assertRaises(SwarnaSyntaxError):
             checked("let f = fn(x) -> Int { x }")
 
+    def test_function_equality_is_rejected(self):
+        self.assert_error(
+            "let f = fn(x: Int) -> Int { x } "
+            "let g = fn(x: Int) -> Int { x } print(f == g)",
+            DiagnosticCode.TYPE_MISMATCH,
+        )
+
+    def test_function_inequality_is_rejected(self):
+        self.assert_error(
+            "let f = fn(x: Int) -> Int { x } print(f != f)",
+            DiagnosticCode.TYPE_MISMATCH,
+        )
+
+    def test_list_of_functions_equality_is_rejected(self):
+        self.assert_error(
+            "let fs = [fn(x: Int) -> Int { x }] "
+            "let gs = [fn(x: Int) -> Int { x }] print(fs == gs)",
+            DiagnosticCode.TYPE_MISMATCH,
+        )
+
+    def test_struct_containing_function_equality_is_rejected(self):
+        self.assert_error(
+            "struct S { f: Function[Int, Int] } "
+            "let a = S { f: fn(x: Int) -> Int { x } } "
+            "let b = S { f: fn(x: Int) -> Int { x } } print(a == b)",
+            DiagnosticCode.TYPE_MISMATCH,
+        )
+
+    def test_enum_containing_function_equality_is_rejected(self):
+        self.assert_error(
+            "enum Wrap { F(Function[Int, Int]) } "
+            "let a = Wrap.F(fn(x: Int) -> Int { x }) "
+            "let b = Wrap.F(fn(x: Int) -> Int { x }) print(a == b)",
+            DiagnosticCode.TYPE_MISMATCH,
+        )
+
     def test_function_type_converts_to_and_from_annotation(self):
         function_type = Type.function_of(Type.INT, Type.STRING)
         from swarna.compiler.semantic.checker import annotation_for_type

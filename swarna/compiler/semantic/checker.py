@@ -58,8 +58,10 @@ from swarna.compiler.values import (
     UNIT,
     Cell,
     EnumValue,
+    ExpressionTypes,
     FunctionValue,
     StructValue,
+    annotation_has_float,
     format_literal,
 )
 
@@ -320,7 +322,8 @@ class TypeChecker:
         self.current_return_type: Type | None = None
         self.return_types: list[Type] = []
         self.assigned: set[str] = set(self.env)
-        self.expression_types: dict[int, TypeAnnotation] = {}
+        self.expression_types: ExpressionTypes = ExpressionTypes()
+        self.coercions: dict[int, TypeAnnotation] = self.expression_types.coercions
         self.declared_names: set[str] = set()
         self.captured_const_names: set[str] = set()
         self.methods: dict[str, dict[str, FunctionSignature]] = {}
@@ -387,7 +390,8 @@ class TypeChecker:
         self.current_return_type = None
         self.return_types = []
         self.assigned = set(self.env)
-        self.expression_types = {}
+        self.expression_types = ExpressionTypes()
+        self.coercions = self.expression_types.coercions
         self.declared_names = set()
         self.captured_const_names = set()
         self.self_type = None
@@ -1038,13 +1042,18 @@ class TypeChecker:
                         else "immutable",
                     )
             value_type = self.check_expression(stmt.value)
-            if not self._is_assignable(fields[field_name], value_type):
+            field_type = fields[field_name]
+            if not self._is_assignable(field_type, value_type):
                 self._error(
-                    f"Cannot assign {value_type.label} to field '{field_name}' of type {fields[field_name].label}",
+                    f"Cannot assign {value_type.label} to field '{field_name}' of type {field_type.label}",
                     stmt.value.span,
                     "Make the value match the field type.",
                     category="field-type-mismatch",
                 )
+            if value_type != field_type and annotation_has_float(
+                annotation_for_type(field_type)
+            ):
+                self.coercions[id(stmt.value)] = annotation_for_type(field_type)
             return
 
         if isinstance(stmt, AssignmentStatement):
@@ -1144,6 +1153,10 @@ class TypeChecker:
                     f"Use a {target_type.label} value.",
                     category="type-mismatch",
                 )
+            if value_type != target_type and annotation_has_float(
+                annotation_for_type(target_type)
+            ):
+                self.coercions[id(stmt.value)] = annotation_for_type(target_type)
             if collection_type.is_map and isinstance(stmt.target.collection, Identifier):
                 key_type = self.check_expression(stmt.target.index)
                 refined_key = key_type if key_type is not Type.UNKNOWN else collection_type.key_type
@@ -1335,9 +1348,9 @@ class TypeChecker:
         if isinstance(expr, StringLiteral):
             return ("String", expr.value)
         if isinstance(expr, IntegerLiteral):
-            return ("Int", expr.value)
+            return ("Number", expr.value)
         if isinstance(expr, FloatLiteral):
-            return ("Float", expr.value)
+            return ("Number", expr.value)
         if isinstance(expr, BoolLiteral):
             return ("Bool", expr.value)
         return None
@@ -1814,14 +1827,19 @@ class TypeChecker:
                         category="unknown-field",
                     )
                 value_type = value_types[field_name.name]
-                if not self._is_assignable(instantiated[field_name.name], value_type):
+                field_type = instantiated[field_name.name]
+                if not self._is_assignable(field_type, value_type):
                     self._error(
                         f"Cannot assign {value_type.label} to field '{field_name.name}' "
-                        f"of type {instantiated[field_name.name].label}",
+                        f"of type {field_type.label}",
                         value.span,
                         "Make the value match the field type.",
                         category="field-type-mismatch",
                     )
+                if value_type != field_type and annotation_has_float(
+                    annotation_for_type(field_type)
+                ):
+                    self.coercions[id(value)] = annotation_for_type(field_type)
                 seen.add(field_name.name)
             missing_fields = [field for field in instantiated if field not in seen]
             if missing_fields:
@@ -2033,6 +2051,12 @@ class TypeChecker:
                         expr.arguments[1].span,
                         f"Use a {element_type.label} value.",
                         category="type-mismatch",
+                    )
+                if value_type != element_type and annotation_has_float(
+                    annotation_for_type(element_type)
+                ):
+                    self.coercions[id(expr.arguments[1])] = annotation_for_type(
+                        element_type
                     )
                 if isinstance(expr.arguments[0], Identifier):
                     name = expr.arguments[0].name
@@ -2946,6 +2970,15 @@ class TypeChecker:
             return Type.INT
 
         if expr.operator in ("==", "!="):
+            if self._type_contains_function(left_type) or self._type_contains_function(
+                right_type
+            ):
+                self._error(
+                    f"`{expr.operator}` cannot compare {left_type.label} and {right_type.label}",
+                    expr.span,
+                    "Function values and values that contain functions cannot be compared for equality.",
+                    category="type-mismatch",
+                )
             if not self._is_comparable(left_type, right_type):
                 self._error(
                     f"`{expr.operator}` cannot compare {left_type.label} and {right_type.label}",
@@ -3079,6 +3112,37 @@ class TypeChecker:
             return TypeChecker._is_assignable(
                 target.key_type, value.key_type
             ) and TypeChecker._is_assignable(target.value_type, value.value_type)
+        return False
+
+    def _type_contains_function(
+        self, type: Type, seen: set[tuple[str, tuple[Type, ...]]] | None = None
+    ) -> bool:
+        if type is Type.UNKNOWN:
+            return False
+        if type.is_function:
+            return True
+        key = (type.name, type.arguments)
+        if seen is None:
+            seen = set()
+        if key in seen:
+            return False
+        seen.add(key)
+        if any(self._type_contains_function(argument, seen) for argument in type.arguments):
+            return True
+        if type.name in self.structs:
+            params = self.struct_type_parameters.get(type.name, ())
+            substitution = dict(zip(params, type.arguments))
+            for field_type in self.structs[type.name].values():
+                if self._type_contains_function(
+                    self._substitute(field_type, substitution), seen
+                ):
+                    return True
+        if type.name in self.enums:
+            for payload_type in self.enums[type.name].values():
+                if payload_type is not None and self._type_contains_function(
+                    payload_type, seen
+                ):
+                    return True
         return False
 
     @staticmethod

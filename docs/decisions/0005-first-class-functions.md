@@ -55,9 +55,13 @@ before implementation.
    self-reference inside an anonymous function's own body is deferred.
 7. **Runtime.** A frozen `FunctionValue` record holds the callable body and,
    in the second slice, an immutable map of captured cells. A `FunctionValue`
-   prints as `<function>` and has no equality or object identity beyond the
-   host record. Values of function type cannot be indexed, iterated, or used
-   as map keys.
+   prints as `<function>`. Function values have no language-level equality:
+   `==` and `!=` on function types, and on lists, maps, structs, or enums whose
+   types contain functions, are rejected by the type checker.
+   `FunctionValue.__eq__` remains an internal host detail only (ADR 0018).
+   Values of function type cannot be indexed, iterated, or used as map keys.
+   Named `fn` declarations remain call-by-name and are not values; only
+   anonymous functions and closures are first-class.
 8. **VM.** Anonymous functions compile to `FunctionInfo` records under
    synthetic names such as `@lambda:0`, which cannot collide with user
    bindings. `FN_VALUE` pushes a `FunctionValue`; `CALL_VALUE` calls a function
@@ -73,7 +77,9 @@ before implementation.
     language slice works; HIR is not part of these slices.
 11. **Out of scope.** Generic function values, default/named arguments,
     variadic parameters, method syntax, function equality, serialization,
-    first-class built-ins, and cross-module closures.
+    first-class built-ins, first-class named-function references, and
+    cross-module closures. The checker rejects function equality statically;
+    this was made explicit in the semantic-hardening review (see ADR 0018).
 
 ## Compatibility impact
 

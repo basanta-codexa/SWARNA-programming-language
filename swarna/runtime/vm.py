@@ -24,13 +24,17 @@ from swarna.compiler.values import (
     UNIT,
     Cell,
     Value,
+    annotation_has_float,
     append_value,
+    arithmetic_overflow,
     coerce_to_annotation,
     format_literal,
     first_value,
     format_value,
+    int_to_float,
     last_value,
     range_value,
+    require_finite_float,
     slice_value,
     struct_get,
     struct_with_field,
@@ -175,15 +179,18 @@ class VM:
         try:
             b = stack.pop()
             a = stack.pop()
-            stack.append(operation(a, b))
         except IndexError:
             raise SwarnaRuntimeError(
                 f"Stack underflow on {ins.op.name}",
                 ins.span,
                 hint="The bytecode compiler produced an invalid stack operation.",
             ) from None
+        try:
+            result = operation(a, b)
         except SwarnaTypeError:
             raise
+        except OverflowError:
+            arithmetic_overflow(ins.span)
         except TypeError as e:
             raise SwarnaTypeError(
                 str(e),
@@ -191,6 +198,9 @@ class VM:
                 hint="The operands have incompatible types.",
                 category="type-mismatch",
             ) from e
+        if ins.op in (Op.ADD, Op.SUB, Op.MUL, Op.MOD):
+            result = require_finite_float(result, ins.span)
+        stack.append(result)
 
     def run(self, program: CompiledProgram | list[Instruction]) -> dict[str, Value]:
         if isinstance(program, list):
@@ -203,9 +213,7 @@ class VM:
             name
             for name, function in program.functions.items()
             if any(
-                annotation is not None
-                and annotation.name == "Float"
-                and not annotation.arguments
+                annotation is not None and annotation_has_float(annotation)
                 for annotation in function.parameter_annotations
             )
         }
@@ -374,7 +382,9 @@ class VM:
                     self.env[ins.arg] = self._pop(ins)
                     self.constant.add(ins.arg)
                 elif ins.op == Op.COERCE:
-                    self.stack.append(coerce_to_annotation(self._pop(ins), ins.arg))
+                    self.stack.append(
+                        coerce_to_annotation(self._pop(ins), ins.arg, ins.span)
+                    )
                 elif ins.op == Op.DUP:
                     if not self.stack:
                         raise SwarnaRuntimeError(
@@ -395,7 +405,9 @@ class VM:
                             hint="The divisor must be non-zero.",
                         )
                     try:
-                        self.stack.append(a / b)
+                        result = a / b
+                    except OverflowError:
+                        arithmetic_overflow(ins.span)
                     except TypeError as e:
                         raise SwarnaTypeError(
                             str(e),
@@ -403,6 +415,7 @@ class VM:
                             hint="The operands have incompatible types.",
                             category="type-mismatch",
                         ) from e
+                    self.stack.append(require_finite_float(result, ins.span))
                 elif ins.op == Op.IDIV:
                     b = self._pop(ins)
                     a = self._pop(ins)
@@ -430,7 +443,9 @@ class VM:
                             hint="The divisor must be non-zero.",
                         )
                     try:
-                        self.stack.append(a % b)
+                        result = a % b
+                    except OverflowError:
+                        arithmetic_overflow(ins.span)
                     except TypeError as e:
                         raise SwarnaTypeError(
                             str(e),
@@ -438,6 +453,7 @@ class VM:
                             hint="The operands have incompatible types.",
                             category="type-mismatch",
                         ) from e
+                    self.stack.append(require_finite_float(result, ins.span))
                 elif ins.op == Op.NEG:
                     value = self._pop(ins)
                     try:
@@ -887,7 +903,7 @@ class VM:
                     if type(value) is bool:
                         result = 1.0 if value else 0.0
                     elif type(value) is int:
-                        result = float(value)
+                        result = int_to_float(value, ins.span)
                     elif type(value) is float:
                         result = value
                     elif type(value) is str:
@@ -1254,8 +1270,8 @@ class VM:
             coerced = []
             for index, value in enumerate(arguments):
                 ann = param_anns[index] if index < len(param_anns) else None
-                if ann is not None and ann.name == "Float" and not ann.arguments and type(value) is int:
-                    coerced.append(float(value))
+                if ann is not None and annotation_has_float(ann):
+                    coerced.append(coerce_to_annotation(value, ann, ins.span))
                 else:
                     coerced.append(value)
             arguments = coerced
@@ -1309,8 +1325,8 @@ class VM:
                     hint="Check for infinite recursion.",
                 ) from None
             ret_ann = getattr(function, "return_annotation", None)
-            if ret_ann is not None and ret_ann.name == "Float" and not ret_ann.arguments and type(result) is int:
-                result = float(result)
+            if ret_ann is not None and annotation_has_float(ret_ann):
+                result = coerce_to_annotation(result, ret_ann, call_ins.span)
             if result is None:
                 raise SwarnaRuntimeError(
                     f"Function '{function.name}' did not return a value",

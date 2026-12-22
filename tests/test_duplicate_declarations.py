@@ -25,8 +25,12 @@ class TestDuplicateDeclarations(unittest.TestCase):
         with self.assertRaisesRegex(SwarnaSemanticError, "Duplicate map key"):
             check('let m = { "a": 1, "a": 2 }')
 
+    def test_numeric_keys_with_equal_values_are_rejected(self):
+        with self.assertRaisesRegex(SwarnaSemanticError, "Duplicate map key"):
+            check('let m = { 1: "a", 1.0: "b" }')
+
     def test_distinct_numeric_keys_are_accepted(self):
-        check('let m = { 1: "a", 1.0: "b" }')
+        check('let m = { 1: "a", 2.0: "b" }')
 
     def test_existing_binding_can_be_redeclared_in_a_new_check(self):
         checker = TypeChecker({"x": Binding(Type.INT)})

@@ -73,6 +73,7 @@ class GenericFunctionTemplate:
     inferred_types: dict[int, TypeAnnotation]
     generic_instantiations: dict[int, tuple[Any, ...]]
     generic_call_targets: dict[int, str]
+    coercions: dict[int, TypeAnnotation]
 
 
 class Compiler:
@@ -82,11 +83,15 @@ class Compiler:
         generic_instantiations: dict[int, tuple[Any, ...]] | None = None,
         generic_call_targets: dict[int, str] | None = None,
         *,
+        coercions: dict[int, TypeAnnotation] | None = None,
         generic_declarations: dict[str, GenericFunctionTemplate] | None = None,
     ) -> None:
         self.inferred_types = inferred_types or {}
         self.generic_instantiations = generic_instantiations or {}
         self.generic_call_targets = generic_call_targets or {}
+        if coercions is None:
+            coercions = getattr(inferred_types, "coercions", None)
+        self.coercions: dict[int, TypeAnnotation] = dict(coercions or {})
         self.generic_declarations = dict(generic_declarations or {})
         self.instructions: list[Instruction] = []
         self.functions: dict[str, FunctionInfo] = {}
@@ -124,6 +129,11 @@ class Compiler:
                         generic_call_targets={
                             key: value
                             for key, value in self.generic_call_targets.items()
+                            if key in ast_ids
+                        },
+                        coercions={
+                            key: value
+                            for key, value in self.coercions.items()
                             if key in ast_ids
                         },
                     )
@@ -224,21 +234,29 @@ class Compiler:
                 if instantiated is not None:
                     values.append(instantiated)
             instantiated_generic[call_id] = tuple(values)
+        instantiated_coercions: dict[int, TypeAnnotation] = {}
+        for expr_id, annotation in template.coercions.items():
+            instantiated = self._instantiate_annotation(annotation, substitution)
+            if instantiated is not None:
+                instantiated_coercions[expr_id] = instantiated
         saved_inferred = self.inferred_types
         saved_generic = self.generic_instantiations
         saved_targets = self.generic_call_targets
+        saved_coercions = self.coercions
         self.inferred_types = {**saved_inferred, **instantiated_inferred}
         self.generic_instantiations = {**saved_generic, **instantiated_generic}
         self.generic_call_targets = {
             **saved_targets,
             **template.generic_call_targets,
         }
+        self.coercions = {**saved_coercions, **instantiated_coercions}
         try:
             self.compile_function(synthetic)
         finally:
             self.inferred_types = saved_inferred
             self.generic_instantiations = saved_generic
             self.generic_call_targets = saved_targets
+            self.coercions = saved_coercions
 
     def _register_generic_instantiations(self, program: Program) -> None:
         template_ids: set[int] = set()
@@ -431,7 +449,7 @@ class Compiler:
         if isinstance(stmt, LetStatement):
             self.compile_expression(stmt.value)
             if stmt.type_name is not None:
-                self.emit(Op.COERCE, stmt.type_name, stmt.span)
+                self.emit(Op.COERCE, stmt.type_name, stmt.value.span)
             self.emit(
                 Op.STORE_CONST if stmt.constant else Op.DECLARE_NAME,
                 stmt.name.name,
@@ -446,7 +464,7 @@ class Compiler:
             self.compile_expression(stmt.value)
             annotation = self.annotations.get(stmt.name.name)
             if annotation is not None:
-                self.emit(Op.COERCE, annotation, stmt.span)
+                self.emit(Op.COERCE, annotation, stmt.value.span)
             self.emit(Op.STORE_NAME, stmt.name.name, stmt.name.span)
             return
         if isinstance(stmt, (StructDeclaration, EnumDeclaration)):
@@ -486,12 +504,16 @@ class Compiler:
                 else None
             )
             if map_annotation is not None:
-                self.emit(Op.COERCE, map_annotation.arguments[0], stmt.span)
+                self.emit(
+                    Op.COERCE, map_annotation.arguments[0], stmt.target.index.span
+                )
             self.compile_expression(stmt.value)
             if map_annotation is not None:
-                self.emit(Op.COERCE, map_annotation.arguments[1], stmt.span)
+                self.emit(
+                    Op.COERCE, map_annotation.arguments[1], stmt.value.span
+                )
             elif list_annotation is not None:
-                self.emit(Op.COERCE, list_annotation.arguments[0], stmt.span)
+                self.emit(Op.COERCE, list_annotation.arguments[0], stmt.value.span)
             self.emit(Op.STORE_INDEX, root_name, stmt.target.span)
             return
         if isinstance(stmt, BreakStatement):
@@ -625,10 +647,24 @@ class Compiler:
 
     def compile_expression(self, expr: Expression) -> None:
         self._compile_expression_impl(expr)
+        explicit = self.coercions.get(id(expr))
+        if explicit is not None:
+            self.emit(Op.COERCE, explicit, expr.span)
+            return
         annotation = self.inferred_types.get(id(expr))
         if annotation_has_float(annotation) and (
             annotation_is_float(annotation)
-            or isinstance(expr, (IfExpression, ListLiteral, MapLiteral, MatchExpression))
+            or isinstance(
+                expr,
+                (
+                    IfExpression,
+                    ListLiteral,
+                    MapLiteral,
+                    MatchExpression,
+                    BinaryExpression,
+                    BlockExpression,
+                ),
+            )
         ):
             self.emit(Op.COERCE, annotation, expr.span)
 

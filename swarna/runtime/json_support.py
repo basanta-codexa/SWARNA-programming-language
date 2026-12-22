@@ -16,22 +16,45 @@ from other numbers. Objects keep document order.
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from swarna.compiler.builtins import JSON_ENUM_NAME
 from swarna.compiler.diagnostics import SourceSpan, SwarnaRuntimeError, SwarnaTypeError
-from swarna.compiler.values import EnumValue, Value, value_type_name
+from swarna.compiler.values import EnumValue, Value, int_to_float, value_type_name
 
 
 def _reject_constant(text: str) -> None:
     raise ValueError(f"{text} is not valid JSON")
 
 
+def _finite_json_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is not a finite number")
+    return value
+
+
+def _finite_json_int(text: str) -> float:
+    try:
+        value = int_to_float(int(text))
+    except (ValueError, OverflowError, SwarnaRuntimeError):
+        raise ValueError(f"{text} is not a finite number") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is not a finite number")
+    return value
+
+
 def parse_json_text(text: str, span: SourceSpan | None) -> Value:
     """Parse UTF-8 JSON text into the ``Json`` enum representation."""
 
     try:
-        raw = json.loads(text, parse_constant=_reject_constant)
+        raw = json.loads(
+            text,
+            parse_constant=_reject_constant,
+            parse_float=_finite_json_float,
+            parse_int=_finite_json_int,
+        )
     except json.JSONDecodeError as error:
         raise SwarnaRuntimeError(
             f"Could not parse JSON at line {error.lineno}, "
@@ -54,7 +77,8 @@ def _from_python(value: Any) -> Value:
     if type(value) is bool:
         return EnumValue(JSON_ENUM_NAME, "Bool", value)
     if type(value) in (int, float):
-        return EnumValue(JSON_ENUM_NAME, "Number", float(value))
+        number = int_to_float(value) if type(value) is int else value
+        return EnumValue(JSON_ENUM_NAME, "Number", number)
     if type(value) is str:
         return EnumValue(JSON_ENUM_NAME, "Text", value)
     if type(value) is list:
