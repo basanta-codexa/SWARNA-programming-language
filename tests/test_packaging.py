@@ -132,6 +132,31 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("sha256sum", release)
         self.assertIn("SHA256SUMS", release)
 
+    def test_workflows_use_least_privilege_permissions(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("permissions:\n  contents: read", ci)
+        self.assertNotIn("write", ci)
+
+        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("permissions:\n  contents: read", pages)
+        self.assertNotIn("permissions:\n  contents: read\n  pages: write", pages)
+        build_job, deploy_job = pages.split("  deploy:\n", 1)
+        self.assertNotIn("write", build_job)
+        self.assertIn("permissions:\n      pages: write\n      id-token: write", deploy_job)
+
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("permissions:\n  contents: read", release)
+        self.assertEqual(release.count("contents: write"), 1)
+        release_job = release.split("  release:\n", 1)[1]
+        self.assertIn("permissions:\n      contents: write", release_job)
+        self.assertNotIn("contents: write", release.split("  release:\n", 1)[0])
+        self.assertNotIn("actions: read", release)
+        self.assertNotIn("persist-credentials: true", release)
+
     def test_install_guide_documents_platforms(self):
         text = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
         for asset in (
