@@ -157,6 +157,22 @@ class TestPackaging(unittest.TestCase):
         self.assertNotIn("actions: read", release)
         self.assertNotIn("persist-credentials: true", release)
 
+    def test_release_is_gated_on_successful_ci(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("  workflow_call:", ci)
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "  ci:\n"
+            "    name: CI gate\n"
+            "    uses: ./.github/workflows/ci.yml\n",
+            release,
+        )
+        self.assertEqual(release.count("    needs: ci\n"), 2)
+        self.assertIn("    needs: [ci, build, extension]\n", release)
+        self.assertIn("    needs: [ci, build, extension, attest]\n", release)
+
     def test_install_guide_documents_platforms(self):
         text = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
         for asset in (

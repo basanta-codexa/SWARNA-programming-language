@@ -15,8 +15,15 @@ permissions:
   contents: read
 
 jobs:
+  ci:
+    name: CI gate
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
     name: build ${{ matrix.asset }}
+    needs: ci
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -72,6 +79,7 @@ jobs:
 
   extension:
     name: package vs code extension
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,7 +114,7 @@ jobs:
 
   attest:
     name: attest release artifacts
-    needs: [build, extension]
+    needs: [ci, build, extension]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -143,7 +151,7 @@ jobs:
 
   release:
     name: publish release
-    needs: [build, extension, attest]
+    needs: [ci, build, extension, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
