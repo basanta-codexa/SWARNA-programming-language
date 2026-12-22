@@ -21,6 +21,8 @@ need() {
 
 need uname
 need curl
+need awk
+need mktemp
 
 os=$(uname -s)
 arch=$(uname -m)
@@ -55,12 +57,51 @@ if [ -z "$version" ]; then
     [ -n "$version" ] || fail "could not determine the latest release (set SWARNA_VERSION to choose one)"
 fi
 
+sha256_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        fail "required command not found: sha256sum or shasum"
+    fi
+}
+
 install_dir="${SWARNA_INSTALL_DIR:-$HOME/.local/bin}"
-mkdir -p "$install_dir"
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/swarna-install.XXXXXX")
+cleanup() {
+    rm -rf "$tmp_dir"
+}
+trap cleanup 0
+trap 'exit 1' 1 2 15
 
 url="https://github.com/$REPO/releases/download/$version/$asset"
+checksums_url="https://github.com/$REPO/releases/download/$version/SHA256SUMS"
+
 info "downloading $asset $version"
-curl -fL --progress-bar "$url" -o "$install_dir/$BINARY"
+curl -fL --progress-bar "$url" -o "$tmp_dir/$asset"
+info "downloading SHA256SUMS $version"
+curl -fsSL "$checksums_url" -o "$tmp_dir/SHA256SUMS"
+
+expected=$(awk -v target="$asset" '
+    {
+        name = $2
+        sub(/^\*/, "", name)
+        if (name == target) {
+            print $1
+            exit
+        }
+    }
+' "$tmp_dir/SHA256SUMS")
+[ -n "$expected" ] || fail "SHA256SUMS does not list $asset"
+
+actual=$(sha256_file "$tmp_dir/$asset")
+if [ "$actual" != "$expected" ]; then
+    fail "checksum verification failed for $asset (expected $expected, got $actual)"
+fi
+
+mkdir -p "$install_dir"
+mv "$tmp_dir/$asset" "$install_dir/$BINARY"
 chmod +x "$install_dir/$BINARY"
 
 info "installed $install_dir/$BINARY"

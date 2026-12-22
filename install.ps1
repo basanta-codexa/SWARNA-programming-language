@@ -30,11 +30,46 @@ if (-not $version) {
 }
 
 $url = "https://github.com/$repo/releases/download/$version/$asset"
-New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+$checksumsUrl = "https://github.com/$repo/releases/download/$version/SHA256SUMS"
 $target = Join-Path $installDir "swarna.exe"
 
-Write-Host "Downloading $asset $version"
-Invoke-WebRequest -Uri $url -OutFile $target -UseBasicParsing
+$tempDir = Join-Path ([IO.Path]::GetTempPath()) ("swarna-install-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+try {
+    $download = Join-Path $tempDir $asset
+    $checksumsPath = Join-Path $tempDir "SHA256SUMS"
+
+    Write-Host "Downloading $asset $version"
+    Invoke-WebRequest -Uri $url -OutFile $download -UseBasicParsing
+    Write-Host "Downloading SHA256SUMS $version"
+    Invoke-WebRequest -Uri $checksumsUrl -OutFile $checksumsPath -UseBasicParsing
+
+    $expected = $null
+    foreach ($line in Get-Content -Path $checksumsPath) {
+        $parts = $line.Trim() -split '\s+', 2
+        if ($parts.Count -ne 2) {
+            continue
+        }
+        $name = $parts[1].TrimStart([char]'*')
+        if ($name -eq $asset) {
+            $expected = $parts[0].ToLowerInvariant()
+            break
+        }
+    }
+    if (-not $expected) {
+        throw "SHA256SUMS does not list $asset."
+    }
+
+    $actual = (Get-FileHash -Path $download -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $expected) {
+        throw "Checksum verification failed for $asset (expected $expected, got $actual)."
+    }
+
+    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+    Move-Item -Force -Path $download -Destination $target
+} finally {
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tempDir
+}
 
 if ($env:SWARNA_ADD_TO_PATH -eq "1") {
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")

@@ -117,6 +117,26 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("swarna-macos-x86_64", text)
         self.assertNotIn("no prebuilt binary for Intel macOS", text)
 
+    def test_installers_verify_release_checksums_before_installing(self):
+        shell = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("SHA256SUMS", shell)
+        self.assertIn("sha256sum", shell)
+        self.assertIn("shasum -a 256", shell)
+        self.assertIn("checksum verification failed", shell)
+        self.assertLess(
+            shell.index("checksum verification failed"),
+            shell.index('mv "$tmp_dir/$asset"'),
+        )
+
+        powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("SHA256SUMS", powershell)
+        self.assertIn("Get-FileHash", powershell)
+        self.assertIn("Checksum verification failed", powershell)
+        self.assertLess(
+            powershell.index("Checksum verification failed"),
+            powershell.index("Move-Item"),
+        )
+
 
     def test_release_packages_vscode_extension(self):
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
