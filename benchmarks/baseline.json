@@ -1,0 +1,25 @@
+{
+  "python": "3.14.1",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "generated_at": "2026-12-22T07:44:45.096829+00:00",
+  "programs": [
+    {
+      "name": "fib(24)",
+      "interpreter_seconds": 10.877495,
+      "vm_seconds": 4.028499,
+      "speedup": 2.7
+    },
+    {
+      "name": "loop sum",
+      "interpreter_seconds": 7.580826,
+      "vm_seconds": 5.762798,
+      "speedup": 1.315
+    },
+    {
+      "name": "list work",
+      "interpreter_seconds": 0.00458,
+      "vm_seconds": 0.005016,
+      "speedup": 0.913
+    }
+  ]
+}

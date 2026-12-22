@@ -70,14 +70,17 @@ jobs:
         run: python -m pip install -e .
 
       - name: Run benchmarks
-        run: python scripts/benchmark.py --json benchmark.json
+        run: >-
+          python scripts/benchmark.py --json benchmark.json
+          --baseline benchmarks/baseline.json --threshold 3
 
       - name: Upload benchmark results
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: benchmark-results
           path: benchmark.json
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   quality:
     name: format and lint examples
