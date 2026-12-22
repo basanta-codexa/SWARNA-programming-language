@@ -1,4 +1,8 @@
+import importlib.util
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -6,6 +10,15 @@ import swarna
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_script(name):
+    path = ROOT / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"swarna_{name}", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 class TestPackaging(unittest.TestCase):
@@ -169,9 +182,129 @@ class TestPackaging(unittest.TestCase):
             "    uses: ./.github/workflows/ci.yml\n",
             release,
         )
-        self.assertEqual(release.count("    needs: ci\n"), 2)
-        self.assertIn("    needs: [ci, build, extension]\n", release)
-        self.assertIn("    needs: [ci, build, extension, attest]\n", release)
+        self.assertEqual(release.count("    needs: [ci, validate]\n"), 2)
+        self.assertIn("    needs: [ci, validate, build, extension]\n", release)
+        self.assertIn(
+            "    needs: [ci, validate, build, extension, attest]\n", release
+        )
+
+    def test_release_workflow_validates_tag_version_and_commit(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("  validate:\n    name: validate release tag\n", release)
+        self.assertIn("python scripts/validate_release.py", release)
+        self.assertIn("fetch-depth: 0", release)
+        self.assertIn("refs/remotes/origin/main", release)
+        self.assertIn("ref: refs/tags/${{ inputs.version || github.ref_name }}", release)
+        self.assertEqual(
+            release.count("ref: refs/tags/${{ inputs.version || github.ref_name }}"),
+            3,
+        )
+        self.assertTrue((ROOT / "scripts" / "validate_release.py").is_file())
+
+    def test_validate_release_script_accepts_consistent_tag(self):
+        validate_release = _load_script("validate_release")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "swarna").mkdir()
+            (root / "swarna" / "__init__.py").write_text(
+                '__version__ = "0.9.0"\n', encoding="utf-8"
+            )
+            self._git(root, "init")
+            self._git(root, "config", "user.name", "Release Test")
+            self._git(root, "config", "user.email", "release@example.com")
+            self._git(root, "add", "swarna/__init__.py")
+            self._git(root, "commit", "-m", "release")
+            self._git(root, "tag", "v0.9.0")
+            self._git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+            info = validate_release.validate_release("v0.9.0", root=root)
+            self.assertEqual(info.tag, "v0.9.0")
+            self.assertEqual(info.version, "0.9.0")
+            self.assertEqual(info.commit, self._git(root, "rev-parse", "HEAD"))
+
+    def test_validate_release_script_rejects_bad_tags_and_versions(self):
+        validate_release = _load_script("validate_release")
+        with self.assertRaisesRegex(
+            validate_release.ReleaseValidationError, "vMAJOR.MINOR.PATCH"
+        ):
+            validate_release.parse_tag("0.9.0")
+        with self.assertRaisesRegex(
+            validate_release.ReleaseValidationError, "vMAJOR.MINOR.PATCH"
+        ):
+            validate_release.parse_tag("v0.9")
+        self.assertEqual(validate_release.parse_tag("v12.3.4"), "12.3.4")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "swarna").mkdir()
+            (root / "swarna" / "__init__.py").write_text(
+                '__version__ = "0.9.0"\n', encoding="utf-8"
+            )
+            with self.assertRaisesRegex(
+                validate_release.ReleaseValidationError,
+                "does not match package version",
+            ):
+                validate_release.validate_release("v1.0.0", root=root)
+
+    def test_validate_release_script_rejects_commit_mismatches(self):
+        validate_release = _load_script("validate_release")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "swarna").mkdir()
+            version_file = root / "swarna" / "__init__.py"
+            version_file.write_text('__version__ = "0.9.0"\n', encoding="utf-8")
+            self._git(root, "init")
+            self._git(root, "config", "user.name", "Release Test")
+            self._git(root, "config", "user.email", "release@example.com")
+            self._git(root, "add", "swarna/__init__.py")
+            self._git(root, "commit", "-m", "release")
+            self._git(root, "tag", "v0.9.0")
+            self._git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+            version_file.write_text(
+                '__version__ = "0.9.0"\n# next\n', encoding="utf-8"
+            )
+            self._git(root, "add", "swarna/__init__.py")
+            self._git(root, "commit", "-m", "after tag")
+            with self.assertRaisesRegex(
+                validate_release.ReleaseValidationError,
+                "does not match tag",
+            ):
+                validate_release.validate_release("v0.9.0", root=root)
+
+            (root / "swarna" / "__init__.py").write_text(
+                '__version__ = "0.9.1"\n', encoding="utf-8"
+            )
+            self._git(root, "add", "swarna/__init__.py")
+            self._git(root, "commit", "-m", "release 0.9.1")
+            with self.assertRaisesRegex(
+                validate_release.ReleaseValidationError,
+                "was not found locally",
+            ):
+                validate_release.validate_release("v0.9.1", root=root)
+
+            self._git(root, "tag", "v0.9.1")
+            with self.assertRaisesRegex(
+                validate_release.ReleaseValidationError,
+                "not an ancestor",
+            ):
+                validate_release.validate_release("v0.9.1", root=root)
+
+    @staticmethod
+    def _git(root, *args):
+        result = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise AssertionError(
+                f"git {' '.join(args)} failed: {result.stderr or result.stdout}"
+            )
+        return result.stdout.strip()
 
     def test_install_guide_documents_platforms(self):
         text = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
