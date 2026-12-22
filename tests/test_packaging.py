@@ -137,6 +137,44 @@ class TestPackaging(unittest.TestCase):
             powershell.index("Move-Item"),
         )
 
+    def test_release_workflow_supports_optional_signing_and_provenance(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        for secret in (
+            "WINDOWS_CERTIFICATE",
+            "WINDOWS_CERTIFICATE_PASSWORD",
+            "MACOS_CERTIFICATE",
+            "MACOS_CERTIFICATE_PASSWORD",
+            "MACOS_SIGNING_IDENTITY",
+            "MACOS_NOTARY_APPLE_ID",
+            "MACOS_NOTARY_TEAM_ID",
+            "MACOS_NOTARY_PASSWORD",
+        ):
+            with self.subTest(secret=secret):
+                self.assertIn(secret, release)
+        for command in (
+            "signtool",
+            "codesign",
+            "notarytool",
+            "actions/attest",
+            "attestations: write",
+            "id-token: write",
+        ):
+            with self.subTest(command=command):
+                self.assertIn(command, release)
+        self.assertIn("leaving the binary unsigned", release)
+        self.assertIn("if: runner.os == 'Windows'", release)
+        self.assertIn("if: runner.os == 'macOS'", release)
+        self.assertLess(
+            release.index("Sign Windows binary"),
+            release.index("Upload artifact"),
+        )
+        self.assertLess(
+            release.index("Sign and notarize macOS binary"),
+            release.index("Upload artifact"),
+        )
+
 
     def test_release_packages_vscode_extension(self):
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(

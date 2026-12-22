@@ -100,6 +100,106 @@ jobs:
             chmod +x "release/${{ matrix.asset }}"
           fi
 
+      - name: Sign Windows binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Host "WINDOWS_CERTIFICATE is not configured; leaving the binary unsigned."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "swarna-signing.pfx"
+          try {
+            [IO.File]::WriteAllBytes(
+              $pfx,
+              [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
+            )
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" `
+              -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "x64" } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if (-not $signtool) {
+              throw "signtool.exe was not found in the Windows SDK"
+            }
+            $asset = Join-Path "release" $env:ASSET
+            $signArgs = @(
+              "sign", "/fd", "SHA256", "/td", "SHA256",
+              "/tr", "http://timestamp.digicert.com", "/f", $pfx
+            )
+            if ($env:WINDOWS_CERTIFICATE_PASSWORD) {
+              $signArgs += @("/p", $env:WINDOWS_CERTIFICATE_PASSWORD)
+            }
+            $signArgs += $asset
+            & $signtool.FullName @signArgs
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool sign failed with exit code $LASTEXITCODE"
+            }
+            & $signtool.FullName verify /pa /v $asset
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool verify failed with exit code $LASTEXITCODE"
+            }
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+          }
+
+      - name: Sign and notarize macOS binary
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ]; then
+            echo "MACOS_CERTIFICATE is not configured; leaving the binary unsigned."
+            exit 0
+          fi
+          if [ -z "$MACOS_CERTIFICATE_PASSWORD" ] || \
+             [ -z "$MACOS_SIGNING_IDENTITY" ] || \
+             [ -z "$MACOS_NOTARY_APPLE_ID" ] || \
+             [ -z "$MACOS_NOTARY_TEAM_ID" ] || \
+             [ -z "$MACOS_NOTARY_PASSWORD" ]; then
+            echo "error: MACOS_CERTIFICATE is set but other macOS signing secrets are missing" >&2
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/swarna-signing.keychain-db"
+          asset="release/$ASSET"
+          archive="$RUNNER_TEMP/swarna-notarize.zip"
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -f "$RUNNER_TEMP/signing.p12" "$archive"
+          }
+          trap cleanup EXIT
+          security create-keychain -p actions "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p actions "$keychain"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k actions "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+          codesign --force --timestamp --options runtime \
+            --sign "$MACOS_SIGNING_IDENTITY" "$asset"
+          codesign --verify --strict --verbose=2 "$asset"
+          ditto -c -k --keepParent "$asset" "$archive"
+          xcrun notarytool submit "$archive" \
+            --apple-id "$MACOS_NOTARY_APPLE_ID" \
+            --team-id "$MACOS_NOTARY_TEAM_ID" \
+            --password "$MACOS_NOTARY_PASSWORD" \
+            --wait
+          xcrun stapler staple "$asset"
+          xcrun stapler validate "$asset"
+          spctl -a -vv -t execute "$asset"
+
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
