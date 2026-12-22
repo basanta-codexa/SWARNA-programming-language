@@ -291,6 +291,62 @@ class TestReplPersistence(unittest.TestCase):
                 self.assertEqual(type_of_value(env["p"]).name, "Point")
                 self.assertEqual(type_of_value(env["s"]).name, "Status")
 
+    def test_runtime_failure_keeps_earlier_bindings_from_the_same_line(self):
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                repl = _ReplHarness(engine)
+                with self.assertRaises(SwarnaRuntimeError):
+                    repl.run("let c = 1 let d = 1 / 0")
+                self.assertEqual(repl.run("print(c)"), "1")
+                with self.assertRaisesRegex(
+                    SwarnaSemanticError, "Undefined name 'd'"
+                ):
+                    repl.run("print(d)")
+
+    def test_limits_apply_per_line_and_reset(self):
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                repl = _ReplHarness(engine)
+                state = (
+                    repl.interpreter
+                    if engine == "interpreter"
+                    else repl.vm
+                )
+                state.max_steps = 5
+                with self.assertRaisesRegex(
+                    SwarnaRuntimeError, "step limit"
+                ):
+                    repl.run("let i = 0 while i < 100 { i = i + 1 }")
+                state.max_steps = None
+                self.assertEqual(repl.run('print("ok")'), "ok")
+
+    def test_imported_names_do_not_persist_across_lines(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "math.sw").write_text(
+                "pub fn square(x: Int) -> Int { x * x }", encoding="utf-8"
+            )
+            previous = os.getcwd()
+            os.chdir(directory)
+            try:
+                for engine in ENGINES:
+                    with self.subTest(engine=engine):
+                        repl = _ReplHarness(engine)
+                        self.assertEqual(
+                            repl.run("from math import square print(square(3))"),
+                            "9",
+                        )
+                        with self.assertRaisesRegex(
+                            SwarnaSemanticError,
+                            "Undefined function 'square'",
+                        ):
+                            repl.run("print(square(4))")
+            finally:
+                os.chdir(previous)
+
 
 if __name__ == "__main__":
     unittest.main()

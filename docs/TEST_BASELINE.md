@@ -49,9 +49,9 @@ Local runs on 2026-12-22:
 
 | Python | Result |
 |---|---|
-| 3.10 | 1674 tests, OK (skipped=2) |
-| 3.13 | 1674 tests, OK (skipped=2) |
-| 3.14 | 1674 tests, OK (skipped=2) |
+| 3.10 | 1719 tests, OK (skipped=2) |
+| 3.13 | 1719 tests, OK (skipped=2) |
+| 3.14 | 1719 tests, OK (skipped=2) |
 
 CI (`.github/workflows/ci.yml`) declares `permissions: contents: read`, exposes
 a reusable `workflow_call` trigger for the release workflow, and runs five
@@ -61,8 +61,10 @@ jobs:
    Every job runs the full suite, measures coverage with a 90% floor, builds a
    wheel, installs it, and smoke-tests `swarna --version` and
    `swarna --run "print(1 + 2)"`.
-2. `benchmark`: runs `scripts/benchmark.py --json benchmark.json` and uploads
-   the result as a build artifact.
+2. `benchmark`: runs `scripts/benchmark.py --json benchmark.json
+   --baseline benchmarks/baseline.json --threshold 3`, which fails the job
+   when a program is more than three times slower than the recorded baseline
+   (and at least 50 ms slower), and uploads the result as a build artifact.
 3. `quality`: checks `swarna fmt --check` and `swarna lint` over every example.
 4. `binary`: builds the standalone executable and runs
    `scripts/smoke_binary.py`, which exercises real programs through the type
@@ -74,7 +76,7 @@ completed all of them successfully.
 
 ## 3. Test inventory
 
-The suite contains 84 test modules and 1674 collected tests. Counts were
+The suite contains 84 test modules and 1719 collected tests. Counts were
 collected with `python -m pytest --collect-only -q` and match `unittest`
 discovery.
 
@@ -83,7 +85,7 @@ discovery.
 | `tests/lexer/test_lexer.py` | 32 |
 | `tests/lexer/test_tokens.py` | 3 |
 | `tests/parser/test_parser.py` | 106 |
-| `tests/test_benchmark.py` | 1 |
+| `tests/test_benchmark.py` | 9 |
 | `tests/test_branch_environments.py` | 24 |
 | `tests/test_chained_comparisons.py` | 4 |
 | `tests/test_checker_order.py` | 3 |
@@ -97,7 +99,7 @@ discovery.
 | `tests/test_definite_assignment.py` | 7 |
 | `tests/test_diagnostics.py` | 49 |
 | `tests/test_docs.py` | 5 |
-| `tests/test_duplicate_declarations.py` | 5 |
+| `tests/test_duplicate_declarations.py` | 6 |
 | `tests/test_engine_parity.py` | 7 |
 | `tests/test_engine_parity_table.py` | 1 |
 | `tests/test_enum_codegen.py` | 5 |
@@ -106,14 +108,14 @@ discovery.
 | `tests/test_enums_runtime.py` | 19 |
 | `tests/test_examples.py` | 7 |
 | `tests/test_files.py` | 2 |
-| `tests/test_float_coercion.py` | 10 |
+| `tests/test_float_coercion.py` | 23 |
 | `tests/test_formatter.py` | 12 |
 | `tests/test_function_scope.py` | 9 |
-| `tests/test_function_values_checker.py` | 24 |
+| `tests/test_function_values_checker.py` | 29 |
 | `tests/test_function_values_codegen.py` | 4 |
 | `tests/test_function_values_parser.py` | 8 |
 | `tests/test_function_values_runtime.py` | 32 |
-| `tests/test_fuzz_smoke.py` | 3 |
+| `tests/test_fuzz_smoke.py` | 9 |
 | `tests/test_generics_checker.py` | 17 |
 | `tests/test_generics_codegen.py` | 4 |
 | `tests/test_generics_parser.py` | 12 |
@@ -121,7 +123,7 @@ discovery.
 | `tests/test_golden.py` | 2 |
 | `tests/test_hir_lowering.py` | 22 |
 | `tests/test_hir_nodes.py` | 8 |
-| `tests/test_host_exceptions.py` | 9 |
+| `tests/test_host_exceptions.py` | 18 |
 | `tests/test_identifier_syntax.py` | 3 |
 | `tests/test_index_diagnostics.py` | 4 |
 | `tests/test_interpolation.py` | 13 |
@@ -146,7 +148,7 @@ discovery.
 | `tests/test_playground.py` | 12 |
 | `tests/test_print_args.py` | 7 |
 | `tests/test_print_expression.py` | 7 |
-| `tests/test_repl_persistence.py` | 16 |
+| `tests/test_repl_persistence.py` | 19 |
 | `tests/test_reserved_words.py` | 6 |
 | `tests/test_stdlib_builtins.py` | 24 |
 | `tests/test_string_builtins.py` | 19 |
@@ -256,8 +258,6 @@ CI enforces a 90% floor. The historical 85% core target is already exceeded.
    but README and tutorial snippets are not all executed.
 6. **Modules and packages:** flat modules are tested; subdirectory modules and a
    package manager are not implemented.
-7. **Benchmark thresholds:** results are uploaded, but CI does not fail on a
-   regression.
 
 ## 6. Release gates
 
@@ -268,7 +268,8 @@ What CI enforces today:
 - the distribution builds and the wheel installs cleanly;
 - `swarna --version` and a simple program work from the installed wheel;
 - every example passes `swarna fmt --check` and `swarna lint`;
-- a benchmark result is produced and uploaded;
+- a benchmark result is produced, compared against
+  `benchmarks/baseline.json` with a 3x threshold, and uploaded;
 - the standalone binary builds and passes real-program smoke tests through the
   type checker, interpreter, and VM;
 - the VS Code extension packages.
@@ -292,15 +293,14 @@ What the release workflow enforces:
 What it does not enforce:
 
 - coverage-guided fuzzing or property tests with shrinking;
-- benchmark regression thresholds;
 - dependency and security scans;
 - executable documentation snippets;
 - signed binaries while the signing secrets are not configured.
 
 ## 7. Baseline conclusion
 
-The suite is a strong regression baseline for the implemented language: 1674
-tests, 932 subtests, 93% statement coverage under the CI source filter, and a
+The suite is a strong regression baseline for the implemented language: 1719
+tests, 1256 subtests, 93% statement coverage under the CI source filter, and a
 pass on Python 3.10 through 3.14. Golden fixtures, seeded generators, benchmark
 artifacts, configurable execution limits, release provenance, installer
 checksum verification, and packaged-binary smoke tests are now in place. The

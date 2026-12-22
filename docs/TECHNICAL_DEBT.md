@@ -36,9 +36,9 @@ the history is not lost.
 | D07 | Medium | Architecture | HIR phase 1 exists, but both backends still consume the AST | `swarna/compiler/hir/` lowers the AST; interpreter and VM import `swarna.compiler.ast` and bytecode | Approve a phase-2 ADR before migrating either backend |
 | D08 | Resolved | Runtime | Builtin dispatch is shared | `swarna/compiler/builtins.py`, `swarna/runtime/builtins.py`, and `Op.BUILTIN`; both engines call the same implementation | Extend the shared table when a builtin is added |
 | D09 | Resolved | Testing | A table-driven interpreter/VM parity harness exists | `tests/test_engine_parity_table.py` has 41 cases plus dedicated parity tests | Add a case when a language feature lands |
-| D10 | Resolved | Testing | Golden fixtures, seeded smoke tests, and benchmark tracking exist | `tests/golden/`, `tests/test_fuzz_smoke.py`, `scripts/benchmark.py --json`, and the CI `benchmark` job | Add Hypothesis-style property tests only if seeded generators miss a real class of bug |
+| D10 | Resolved | Testing | Golden fixtures, seeded property/differential tests, and benchmark regression tracking exist | `tests/golden/`, `tests/test_fuzz_smoke.py` (seeded arithmetic, collection, numeric, map, string-slice, closure, big-integer, malformed-input, and cross-engine error-path generators), `scripts/benchmark.py --baseline` gated in the CI `benchmark` job, and `benchmarks/baseline.json` | Add Hypothesis-style property tests only if seeded generators miss a real class of bug |
 | D11 | Resolved | CI | CI has formatting, linting, coverage, build, wheel smoke, binary, and extension checks | `.github/workflows/ci.yml`; 15 test jobs across three operating systems and five Python versions | Add checks only when they cover a new risk |
-| D12 | Partial | Documentation | The language specification and grammar now exist; type-system and security documents do not | `docs/LANGUAGE_SPEC.md` and `docs/GRAMMAR.md` are present; `TYPE_SYSTEM.md` and `SECURITY.md` are absent | Write `TYPE_SYSTEM.md` from the checker, then a security and reliability note |
+| D12 | Resolved | Documentation | The type-system, security, and compatibility documents now exist | `docs/TYPE_SYSTEM.md`, `SECURITY.md`, and `docs/COMPATIBILITY.md` are present alongside `docs/LANGUAGE_SPEC.md` and `docs/GRAMMAR.md` | Keep them current when checker or release behavior changes |
 | D13 | Medium | Documentation | The production blueprint is untracked in the repository root | `SWARNA_1.0_Production_Engineering_Blueprint.md` is untracked | Decide whether to move it under `docs/` and track it, or remove it from the workspace |
 | D14 | Resolved | Compatibility | Reserved builtins are documented as a migration note | `CHANGELOG.md` migration notes cover `first`, `last`, `sum`, `append`, `upper`, `lower`, `contains`, and `split` | Repeat the rule in a future compatibility note |
 | D15 | Resolved | CLI | The CLI grammar is settled in an ADR | `docs/decisions/0001-cli-grammar.md` keeps flags canonical and subcommands additive | Revisit only for a versioned migration |
@@ -49,7 +49,7 @@ the history is not lost.
 | D20 | Deferred | VM | No GC, optimizer, debugger, or serialized bytecode | Absent; the blueprint proposes them for later milestones | Gate behind correctness, benchmarks, and ADRs |
 | D21 | Medium | Release trust | Binaries and the VS Code package are not code-signed yet | `docs/SIGNING.md` lists the required certificates and secrets; `release.yml` contains optional Windows Authenticode and macOS Developer ID/notarization steps that skip cleanly when secrets are absent | Add signing credentials and verify the signed release path |
 | D22 | Medium | Distribution | There is no automated package-index release | `.github/workflows/release.yml` publishes GitHub assets only; source installs use `pip install -e .` | Add trusted publishing to PyPI after credentials and a release dry run |
-| D23 | Resolved | Documentation | The audit documents no longer mislead readers | `docs/TEST_BASELINE.md` reports 1674 tests, 932 subtests, and 93% coverage; the behavior document is marked historical and points to the spec | Keep the baseline current at each release |
+| D23 | Resolved | Documentation | The audit documents no longer mislead readers | `docs/TEST_BASELINE.md` reports 1719 tests, 1256 subtests, and 93% coverage; the behavior document is marked historical and points to the spec | Keep the baseline current at each release |
 
 ## 3. Current evidence
 
@@ -110,11 +110,10 @@ Resolved by ADR 0017. The shared value model moved to
 
 ## 5. Prioritized next steps
 
-1. Finish D12 with `TYPE_SYSTEM.md` and `SECURITY.md`.
-2. Decide D13 so the untracked blueprint has a clear home.
-3. Document opcode stack effects before designing a bytecode verifier (D06).
-4. Approve a HIR phase-2 ADR before migrating either backend (D07).
-5. Unblock D21 and D22 (code signing and PyPI trusted publishing) only when
+1. Decide D13 so the untracked blueprint has a clear home.
+2. Document opcode stack effects before designing a bytecode verifier (D06).
+3. Approve a HIR phase-2 ADR before migrating either backend (D07).
+4. Unblock D21 and D22 (code signing and PyPI trusted publishing) only when
    credentials are available.
 
 Traits, optional values, `Result`, a package manager, and a debugger remain

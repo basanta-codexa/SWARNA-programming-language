@@ -472,7 +472,9 @@ print(square(3))
 `from module import *` imports every public name. Dependencies initialize
 first, and each module executes once per program. Qualified access
 (`math.square(3)`), subdirectories, packages, aliases, and re-exports are not
-supported. The REPL does not resolve imports.
+supported. In the REPL, imports resolve relative to the current directory but
+imported names do not persist to the next line; use them in the same
+submission.
 
 ## 9. Printing and standard library
 
@@ -506,6 +508,14 @@ interpreter. `swarna vm file.sw` parses, checks, compiles to bytecode, and runs
 the VM. `swarna check file.sw` parses and checks without executing. The REPL
 keeps bindings and declarations between lines.
 
+REPL submissions are transactional for checking: a failed check restores the
+checker registries and adds no bindings. A runtime failure is different: it
+reports a diagnostic, keeps bindings created earlier in the same submission,
+and discards the binding being created when the failure occurred. Resource
+limits apply per line and reset for the next submission. Each line is checked
+against the state left by earlier lines, so an import is usable only within
+the submission that contains it.
+
 All execution modes share the lexer, parser, type checker, runtime values, and
 diagnostics. The language does not define host-language interop; there is no
 way to call Python from a SWARNA program.
@@ -535,6 +545,11 @@ SWARNA is pre-1.0. Language changes are recorded in
 [CHANGELOG.md](../CHANGELOG.md) and design decisions are recorded in
 [decisions](decisions/). Implemented behavior should change only with a
 deliberate decision and regression tests.
+
+The versioning, deprecation, edition, and public-surface rules are in
+[Compatibility policy](COMPATIBILITY.md). In short: minor releases may break
+the language before 1.0, breaking changes need an ADR, and the interpreter and
+VM must agree.
 
 Known gaps are listed in [Known limitations](../README.md#known-limitations)
 and [Technical debt](TECHNICAL_DEBT.md). They include missing traits,
